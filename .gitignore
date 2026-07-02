@@ -1,0 +1,10 @@
+.claude/
+.idea/
+.playwright-mcp/
+.runtime/
+.sanshu-memory
+.venv/
+__pycache__/
+*.py[cod]
+output/
+cache/
