@@ -13,9 +13,16 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any, Iterable
 
-import numpy as np
-import requests
-from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
+try:
+    import numpy as np
+    import requests
+    from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
+except ImportError as exc:  # pragma: no cover - user-facing dependency guard
+    missing = exc.name or "required package"
+    raise SystemExit(
+        f"Missing dependency: {missing}. Run this with the same Python used to start the app: "
+        f'"{sys.executable}" -m pip install -r requirements.txt'
+    ) from exc
 
 # 共享核心：与 server.py 复用同一份工具实现，避免双份维护漂移
 from argo_core import (
@@ -233,6 +240,33 @@ def volcengine_generate_image(prompt: str, config: dict[str, Any], out_path: Pat
     return out_path
 
 
+def background_paths_from_row(row: dict[str, str]) -> list[Path]:
+    paths: list[str] = []
+    raw = (row.get("background_paths") or row.get("backgrounds") or "").strip()
+    if raw:
+        try:
+            parsed = json.loads(raw)
+        except json.JSONDecodeError:
+            parsed = [item for item in raw.split("|||") if item.strip()]
+        if isinstance(parsed, list):
+            paths.extend(str(item) for item in parsed)
+    if row.get("background_path"):
+        paths.append(row.get("background_path", ""))
+
+    resolved: list[Path] = []
+    seen: set[str] = set()
+    for item in paths:
+        path = abs_path(str(item).strip())
+        if not path or not path.exists():
+            continue
+        key = str(path.resolve())
+        if key in seen:
+            continue
+        seen.add(key)
+        resolved.append(path)
+    return resolved
+
+
 def resolve_background(row: dict[str, str], config: dict[str, Any], canvas: CanvasConfig, cache_dir: Path) -> Image.Image:
     bg_path = abs_path(row.get("background_path", "").strip())
     if bg_path and bg_path.exists():
@@ -256,6 +290,19 @@ def resolve_background(row: dict[str, str], config: dict[str, Any], canvas: Canv
             raise ValueError(f"暂不支持 image_api.provider={provider}，当前支持 none/openai/volcengine")
 
     return cover_resize(Image.open(cache_path), canvas.width, canvas.height)
+
+
+def resolve_backgrounds(row: dict[str, str], config: dict[str, Any], canvas: CanvasConfig, cache_dir: Path) -> list[Image.Image]:
+    images = [cover_resize(Image.open(path), canvas.width, canvas.height) for path in background_paths_from_row(row)]
+    return images or [resolve_background(row, config, canvas, cache_dir)]
+
+
+def background_for_frame(backgrounds: list[Image.Image], config: dict[str, Any], canvas: CanvasConfig, frame_index: int, total_frames: int) -> Image.Image:
+    if len(backgrounds) <= 1:
+        return backgrounds[0]
+    seconds = float(deep_get(config, "motion.background_cycle_seconds", 4.0) or 4.0)
+    frames_per_background = max(1, int(round(seconds * canvas.fps)))
+    return backgrounds[(frame_index // frames_per_background) % len(backgrounds)]
 
 
 def split_timeline_texts(value: str, separator: str = "|||") -> list[str]:
@@ -426,6 +473,14 @@ def draw_text_center(
     draw.text((x, y), text, font=font, fill=fill, anchor="mm")
 
 
+def clamp_int(value: Any, default: int, minimum: int, maximum: int) -> int:
+    try:
+        number = int(round(float(value)))
+    except (TypeError, ValueError):
+        return default
+    return max(minimum, min(maximum, number))
+
+
 def build_text_layer(row: dict[str, str], config: dict[str, Any], canvas: CanvasConfig) -> Image.Image:
     template = config.get("template", {})
     layer = Image.new("RGBA", (canvas.width, canvas.height), (0, 0, 0, 0))
@@ -442,8 +497,10 @@ def build_text_layer(row: dict[str, str], config: dict[str, Any], canvas: Canvas
         raise ValueError(f"这一行缺少 center_text/text：{row}")
 
     font_path = row.get("main_font") or template.get("main_font") or template.get("font_bold") or template.get("font_regular")
-    max_size = int(template.get("main_text_max_size", max(36, canvas.width // 13)))
+    default_max_size = int(template.get("main_text_max_size", max(36, canvas.width // 13)))
+    max_size = clamp_int(row.get("main_text_size") or template.get("main_text_size"), default_max_size, 18, 120)
     min_size = int(template.get("main_text_min_size", max(22, canvas.width // 26)))
+    min_size = min(min_size, max_size)
     font, lines, spacing = fit_text(draw, text, font_path, box["width"], box["height"], max_size, min_size, 0.38)
     main_text_color = row.get("main_text_color") or template.get("main_text_color", "#F5F4EF")
     draw_centered_text(
@@ -525,7 +582,7 @@ def make_clip_frames(
     canvas: CanvasConfig,
     cache_dir: Path,
 ) -> Iterable[np.ndarray]:
-    background = resolve_background(row, config, canvas, cache_dir)
+    backgrounds = resolve_backgrounds(row, config, canvas, cache_dir)
     static_layer = draw_static_template(config, canvas, row)
     text_layer = build_text_layer(row, config, canvas)
     duration = float(row.get("duration_seconds") or row.get("duration") or canvas.duration_seconds)
@@ -543,6 +600,7 @@ def make_clip_frames(
             # 进度行供 server.py 解析并回传前端（约每秒视频输出一条）
             print(f"[progress] {idx + 1}/{total_frames}", flush=True)
         progress = idx / max(1, total_frames - 1)
+        background = background_for_frame(backgrounds, config, canvas, idx, total_frames)
         frame = motion_crop(background, config, canvas, progress).convert("RGBA")
         frame.alpha_composite(dim_layer)
         draw_particles(frame, seed, idx, total_frames, config, canvas)
@@ -592,7 +650,7 @@ def make_timeline_clip_frames(
         yield from make_clip_frames(row, config, canvas, cache_dir)
         return
 
-    background = resolve_background(row, config, canvas, cache_dir)
+    backgrounds = resolve_backgrounds(row, config, canvas, cache_dir)
     static_layer = draw_static_template(config, canvas, row)
     text_layers: list[Image.Image] = []
     for text in texts:
@@ -635,6 +693,7 @@ def make_timeline_clip_frames(
             # 进度行供 server.py 解析并回传前端（约每秒视频输出一条）
             print(f"[progress] {idx + 1}/{total_frames}", flush=True)
         progress = idx / max(1, total_frames - 1)
+        background = background_for_frame(backgrounds, config, canvas, idx, total_frames)
         frame = motion_crop(background, config, canvas, progress).convert("RGBA")
         frame.alpha_composite(dim_layer)
         draw_particles(frame, seed, idx, total_frames, config, canvas)
@@ -766,6 +825,7 @@ def rows_from_args(args: argparse.Namespace, canvas: CanvasConfig) -> list[dict[
         "segment_duration_seconds": str(args.text_segment_seconds or ""),
         "duration_seconds": str(args.duration or canvas.duration_seconds),
         "background_path": str(args.background or ""),
+        "background_paths": json.dumps([str(path) for path in args.backgrounds], ensure_ascii=False) if args.backgrounds else "",
     }
     if args.top_title is not None:
         row["top_title"] = args.top_title
@@ -781,6 +841,8 @@ def rows_from_args(args: argparse.Namespace, canvas: CanvasConfig) -> list[dict[
         row["main_font"] = args.main_font
     if args.main_text_color is not None:
         row["main_text_color"] = args.main_text_color
+    if args.main_text_size is not None:
+        row["main_text_size"] = str(args.main_text_size)
     if args.text_transition is not None:
         row["text_transition"] = args.text_transition
     return [row]
@@ -799,6 +861,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--prompt", default="", help="Background image prompt")
     parser.add_argument("--provider", choices=["none", "openai", "volcengine", "ark", "doubao"], help="Override image_api.provider")
     parser.add_argument("--background", type=Path, help="Local background image path")
+    parser.add_argument("--backgrounds", type=Path, nargs="+", default=[], help="Local background image paths to loop through")
     parser.add_argument("--duration", type=float, help="Total video duration in seconds")
     parser.add_argument("--id", default="single", help="Output filename id")
     parser.add_argument("--top-title", default=None, help="Fixed top title text")
@@ -808,6 +871,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--watermark-text", default=None, help="Watermark text above the bottom brand")
     parser.add_argument("--main-font", default=None, help="Main quote font path")
     parser.add_argument("--main-text-color", default=None, help="Main quote text color, e.g. #F5F4EF")
+    parser.add_argument("--main-text-size", type=int, default=None, help="Main quote maximum font size on a 720px-wide canvas")
     parser.add_argument("--text-transition", choices=["fade", "fade-out", "cut"], default=None, help="Timeline text transition")
     parser.add_argument("--background-effect", choices=["none", "zoom-in", "zoom-out", "pan-up", "pan-down", "drift-left", "drift-right"], default=None, help="Background motion effect")
     parser.add_argument("--particle-style", choices=["none", "ember", "dust", "snow", "firefly"], default=None, help="Particle effect style")

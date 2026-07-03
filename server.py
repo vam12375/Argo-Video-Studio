@@ -54,6 +54,7 @@ JOB_TIMEOUT_SECONDS = 900
 JOB_KEEP = 30
 PROGRESS_RE = re.compile(r"^\[progress\]\s*(\d+)\s*/\s*(\d+)\s*$")
 MEDIA_ROOTS = [ROOT / ".runtime", ROOT / "output", ROOT / "cache"]
+PROJECTS_DIR = ROOT / ".runtime" / "projects"
 IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
 VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".webm"}
 
@@ -193,6 +194,66 @@ def media_library(kind_filter: str = "all") -> list[dict[str, Any]]:
     return items
 
 
+def project_file(name: Any) -> Path:
+    return PROJECTS_DIR / f"{safe_name(as_text(name), 'current')}.json"
+
+
+def scrub_project_data(value: Any) -> Any:
+    if isinstance(value, dict):
+        return {key: scrub_project_data(item) for key, item in value.items() if key != "arkApiKey"}
+    if isinstance(value, list):
+        return [scrub_project_data(item) for item in value]
+    return value
+
+
+def project_item(path: Path) -> dict[str, Any] | None:
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        stat = path.stat()
+    except (OSError, json.JSONDecodeError):
+        return None
+    project = data.get("project") if isinstance(data, dict) else {}
+    if not isinstance(project, dict):
+        project = {}
+    return {
+        "name": path.stem,
+        "displayName": as_text(project.get("outputId") or data.get("name") or path.stem, path.stem),
+        "path": str(path),
+        "modified": stat.st_mtime,
+        "modifiedLabel": time.strftime("%Y-%m-%d %H:%M", time.localtime(stat.st_mtime)),
+    }
+
+
+def project_library() -> list[dict[str, Any]]:
+    if not PROJECTS_DIR.exists():
+        return []
+    items = [item for item in (project_item(path) for path in PROJECTS_DIR.glob("*.json")) if item]
+    items.sort(key=lambda item: item["modified"], reverse=True)
+    return items
+
+
+def job_summary(job: dict[str, Any]) -> dict[str, Any]:
+    created = float(job.get("created") or 0)
+    return {
+        "jobId": as_text(job.get("jobId")),
+        "name": as_text(job.get("name") or job.get("jobId")),
+        "status": as_text(job.get("status"), "running"),
+        "progress": job.get("progress", 0),
+        "stage": as_text(job.get("stage")),
+        "error": as_text(job.get("error")),
+        "result": job.get("result"),
+        "created": created,
+        "createdLabel": time.strftime("%Y-%m-%d %H:%M", time.localtime(created)) if created else "",
+    }
+
+
+def job_library() -> list[dict[str, Any]]:
+    with JOBS_LOCK:
+        items = [job_summary(job) for job in JOBS.values()]
+    items.sort(key=lambda item: item["created"], reverse=True)
+    return items
+
+
 def runtime_config(
     provider: str,
     motion_enabled: Any = None,
@@ -242,6 +303,27 @@ def save_background_data_url(payload: dict[str, Any], output_id: str) -> str:
     # save_data_url 内部会校验 data URL 格式并落盘，这里只负责取字段
     return save_data_url(as_text(payload.get("backgroundDataUrl")).strip(), "background", output_id)
 
+
+
+def save_background_data_urls(payload: dict[str, Any], output_id: str) -> list[str]:
+    items = payload.get("backgroundImages")
+    if not isinstance(items, list):
+        return []
+    paths: list[str] = []
+    for index, item in enumerate(items, start=1):
+        if not isinstance(item, dict):
+            continue
+        path = as_text(item.get("path")).strip()
+        if path:
+            paths.append(path)
+            continue
+        data_url = as_text(item.get("dataUrl")).strip()
+        if not data_url:
+            continue
+        saved = save_data_url(data_url, f"background_{index:02d}", output_id)
+        if saved:
+            paths.append(saved)
+    return paths
 
 def image_from_data_url(data_url: str) -> Image.Image | None:
     if not data_url.startswith("data:image/") or ";base64," not in data_url:
@@ -714,6 +796,12 @@ def build_args(payload: dict[str, Any], tag: str = "runtime") -> tuple[list[str]
         normalized_durations.append(str(seconds).rstrip("0").rstrip("."))
 
     background = as_text(payload.get("backgroundPath")).strip()
+    background_paths = save_background_data_urls(payload, output_id)
+    explicit_background_paths = payload.get("backgroundPaths") or payload.get("background_paths") or []
+    if isinstance(explicit_background_paths, list):
+        background_paths.extend(as_text(item).strip() for item in explicit_background_paths if as_text(item).strip())
+    if background and not background_paths:
+        background_paths.append(background)
     has_inline_background = bool(as_text(payload.get("backgroundDataUrl")).strip())
 
     args = [
@@ -753,15 +841,21 @@ def build_args(payload: dict[str, Any], tag: str = "runtime") -> tuple[list[str]
 
     main_font = as_text(payload.get("mainFont")).strip()
     main_text_color = as_text(payload.get("mainTextColor")).strip()
+    main_text_size = as_text(payload.get("mainTextSize")).strip()
     text_transition = as_text(payload.get("textTransition")).strip()
     if main_font:
         args.extend(["--main-font", main_font])
     if main_text_color:
         args.extend(["--main-text-color", main_text_color])
+    if main_text_size:
+        args.extend(["--main-text-size", main_text_size])
     if text_transition:
         args.extend(["--text-transition", text_transition])
 
-    if background or has_inline_background:
+    if background_paths:
+        args.append("--backgrounds")
+        args.extend(background_paths)
+    elif background or has_inline_background:
         if background:
             args.extend(["--background", background])
     else:
@@ -776,7 +870,7 @@ def build_args(payload: dict[str, Any], tag: str = "runtime") -> tuple[list[str]
         single = as_text(payload.get("singleText")).strip() or (texts[0] if texts else "")
         args.extend(["--text", single])
 
-    data_url_background = save_background_data_url(payload, output_id)
+    data_url_background = "" if background_paths else save_background_data_url(payload, output_id)
     if data_url_background:
         args.extend(["--background", data_url_background])
 
@@ -919,6 +1013,18 @@ class Handler(SimpleHTTPRequestHandler):
             self.json_response(HTTPStatus.OK, {"ok": True, "items": media_library(kind)})
             return
 
+        if route == "/projects":
+            self.json_response(HTTPStatus.OK, {"ok": True, "items": project_library()})
+            return
+
+        if route == "/project":
+            self.handle_project_load()
+            return
+
+        if route == "/jobs":
+            self.json_response(HTTPStatus.OK, {"ok": True, "items": job_library()})
+            return
+
         if route == "/generate-status":
             self.handle_generate_status()
             return
@@ -952,6 +1058,14 @@ class Handler(SimpleHTTPRequestHandler):
             self.handle_download_media()
             return
 
+        if route == "/project/save":
+            self.handle_project_save()
+            return
+
+        if route == "/jobs/clear":
+            self.handle_jobs_clear()
+            return
+
         if route != "/generate":
             self.json_response(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Unknown endpoint"})
             return
@@ -967,6 +1081,7 @@ class Handler(SimpleHTTPRequestHandler):
         with JOBS_LOCK:
             JOBS[job_id] = {
                 "jobId": job_id,
+                "name": safe_name(as_text(payload.get("id"), job_id), job_id),
                 "status": "running",
                 "progress": 0,
                 "stage": "任务已提交",
@@ -981,6 +1096,45 @@ class Handler(SimpleHTTPRequestHandler):
     def read_json_payload(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length", "0"))
         return json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+
+    def handle_project_load(self) -> None:
+        query = parse_qs(urlparse(self.path).query)
+        name = as_text((query.get("name") or ["current"])[0], "current")
+        path = project_file(name)
+        try:
+            data = json.loads(path.read_text(encoding="utf-8"))
+        except FileNotFoundError:
+            self.json_response(HTTPStatus.NOT_FOUND, {"ok": False, "error": "作品不存在"})
+            return
+        except (OSError, json.JSONDecodeError) as exc:
+            self.json_response(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
+            return
+        self.json_response(HTTPStatus.OK, {"ok": True, **data})
+
+    def handle_project_save(self) -> None:
+        try:
+            payload = self.read_json_payload()
+            project = payload.get("project") if isinstance(payload.get("project"), dict) else payload
+            name = as_text(payload.get("name") or project.get("outputId"), "current")
+            PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
+            path = project_file(name)
+            data = {
+                "ok": True,
+                "name": path.stem,
+                "savedAt": time.time(),
+                "savedAtLabel": time.strftime("%Y-%m-%d %H:%M", time.localtime()),
+                "project": scrub_project_data(project),
+            }
+            path.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            self.json_response(HTTPStatus.OK, {"ok": True, "item": project_item(path), "path": str(path)})
+        except Exception as exc:
+            self.json_response(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
+
+    def handle_jobs_clear(self) -> None:
+        with JOBS_LOCK:
+            for key in [key for key, job in JOBS.items() if job.get("status") != "running"]:
+                JOBS.pop(key, None)
+        self.json_response(HTTPStatus.OK, {"ok": True, "items": job_library()})
 
     def handle_delete_media(self) -> None:
         try:

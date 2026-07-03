@@ -37,6 +37,7 @@
       body {
         margin: 0;
         min-height: 100vh;
+        overflow: hidden;
         background:
           linear-gradient(180deg, rgba(255, 255, 255, 0.025), transparent 42%),
           #0d0f0e;
@@ -57,15 +58,17 @@
       }
 
       .app-shell {
-        min-height: 100vh;
+        height: 100vh;
         display: grid;
         grid-template-columns: 320px minmax(0, 1fr) 430px;
         gap: 0;
+        overflow: hidden;
       }
 
       .sidebar,
       .inspector {
-        min-height: 100vh;
+        height: 100vh;
+        min-height: 0;
         border-color: var(--line);
         background: rgba(17, 19, 18, 0.78);
         backdrop-filter: blur(18px);
@@ -74,6 +77,7 @@
       .sidebar {
         border-right: 1px solid var(--line);
         padding: 28px 22px;
+        overflow-y: auto;
       }
 
       .brand-bar {
@@ -114,11 +118,14 @@
         display: flex;
         align-items: center;
         gap: 10px;
+        width: 100%;
         min-height: 42px;
         padding: 0 12px;
         color: var(--muted);
         border-radius: 8px;
         text-decoration: none;
+        background: transparent;
+        text-align: left;
       }
 
       .nav-item.is-active {
@@ -156,8 +163,164 @@
         font-size: 12px;
       }
 
+      .side-panel {
+        display: grid;
+        gap: 12px;
+        margin-top: 18px;
+      }
+
+      .side-panel-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+      }
+
+      .side-title {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 760;
+      }
+
+      .side-card {
+        display: grid;
+        gap: 10px;
+        padding: 12px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(234, 226, 211, 0.045);
+      }
+
+      .side-actions,
+      .asset-actions,
+      .job-actions {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .side-actions .button,
+      .asset-actions .button,
+      .job-actions .button {
+        min-height: 34px;
+        padding: 0 10px;
+        font-size: 12px;
+      }
+
+      .asset-list,
+      .job-list,
+      .project-list {
+        display: grid;
+        gap: 8px;
+        max-height: 360px;
+        overflow-y: auto;
+        padding-right: 2px;
+      }
+
+      .asset-item,
+      .job-item,
+      .project-item {
+        display: grid;
+        gap: 8px;
+        min-width: 0;
+        padding: 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: inherit;
+        background: rgba(17, 20, 18, 0.64);
+      }
+
+      .asset-item {
+        grid-template-columns: 54px minmax(0, 1fr);
+        align-items: center;
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .project-item {
+        cursor: pointer;
+        text-align: left;
+      }
+
+      .asset-thumb {
+        width: 54px;
+        aspect-ratio: 9 / 12;
+        border-radius: 6px;
+        overflow: hidden;
+        background: #0a0c0c;
+        border: 1px solid var(--line);
+      }
+
+      .asset-thumb img,
+      .asset-thumb video {
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: cover;
+      }
+
+      .asset-name,
+      .job-name,
+      .project-name {
+        min-width: 0;
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 700;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .asset-meta,
+      .job-meta,
+      .project-meta {
+        color: var(--subtle);
+        font-size: 11px;
+        line-height: 1.45;
+      }
+
+      .candidate-list {
+        display: grid;
+        grid-template-columns: repeat(3, minmax(0, 1fr));
+        gap: 8px;
+      }
+
+      .candidate-button {
+        position: relative;
+        aspect-ratio: 9 / 12;
+        overflow: hidden;
+        border-radius: 8px;
+        border: 1px solid var(--line);
+        background: #0a0c0c;
+        padding: 0;
+      }
+
+      .candidate-button.is-active {
+        border-color: #e4d2b2;
+        box-shadow: 0 0 0 2px rgba(228, 210, 178, 0.24);
+      }
+
+      .candidate-button img {
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: cover;
+      }
+
+      .empty-state {
+        padding: 14px;
+        color: var(--subtle);
+        font-size: 12px;
+        line-height: 1.6;
+        border: 1px dashed var(--line-strong);
+        border-radius: 8px;
+        background: rgba(234, 226, 211, 0.025);
+      }
+
       .workspace {
         min-width: 0;
+        height: 100vh;
+        overflow-y: auto;
         padding: 30px clamp(24px, 4vw, 52px);
       }
 
@@ -314,11 +477,24 @@
         gap: 12px;
       }
 
+      .timeline-list {
+        display: grid;
+        gap: 8px;
+        max-height: 430px;
+        overflow-y: auto;
+        padding-right: 4px;
+      }
+
       .timeline-segment {
-        padding: 12px;
+        padding: 10px;
         border: 1px solid var(--line);
         border-radius: 8px;
         background: rgba(17, 20, 18, 0.7);
+      }
+
+      .timeline-segment.is-active {
+        border-color: rgba(228, 210, 178, 0.58);
+        background: rgba(29, 27, 22, 0.86);
       }
 
       .segment-head {
@@ -326,7 +502,8 @@
         align-items: center;
         justify-content: space-between;
         gap: 12px;
-        margin-bottom: 10px;
+        margin-bottom: 0;
+        cursor: pointer;
       }
 
       .segment-index {
@@ -340,6 +517,16 @@
         font-size: 12px;
       }
 
+      .segment-excerpt {
+        margin-top: 8px;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.45;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
       .segment-text {
         min-height: 92px;
         font-size: 14px;
@@ -350,6 +537,7 @@
         grid-template-columns: minmax(0, 1fr) 92px;
         gap: 10px;
         align-items: start;
+        margin-top: 10px;
       }
 
       .segment-seconds {
@@ -526,6 +714,31 @@
         font-size: 12px;
       }
 
+      .background-strip {
+        display: grid;
+        gap: 6px;
+        margin-top: 10px;
+      }
+
+      .background-chip {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        min-height: 34px;
+        padding: 0 10px;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        color: var(--muted);
+        background: rgba(234, 226, 211, 0.035);
+        font-size: 12px;
+      }
+
+      .background-chip.is-active {
+        color: var(--text);
+        border-color: rgba(228, 210, 178, 0.5);
+      }
+
       .file-input {
         display: none;
       }
@@ -545,6 +758,23 @@
       input[type="color"] {
         height: 42px;
         padding: 5px;
+      }
+
+      .range-field {
+        display: grid;
+        gap: 8px;
+      }
+
+      .range-row {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) 68px;
+        gap: 10px;
+        align-items: center;
+      }
+
+      input[type="range"] {
+        width: 100%;
+        accent-color: #e4d2b2;
       }
 
       .cover-grid {
@@ -768,6 +998,9 @@
         padding: 28px 24px;
         display: flex;
         flex-direction: column;
+        position: sticky;
+        top: 0;
+        overflow: hidden;
       }
 
       .preview-head {
@@ -789,17 +1022,20 @@
         align-items: center;
         justify-content: center;
         min-height: 0;
+        padding: 10px 0;
       }
 
       .phone {
         position: relative;
-        width: min(100%, 340px);
+        width: min(100%, 340px, calc((100vh - 178px) * 9 / 16));
+        max-height: calc(100vh - 178px);
         aspect-ratio: 9 / 16;
         border-radius: 8px;
         overflow: hidden;
         border: 1px solid rgba(255, 255, 255, 0.12);
         background: #0a0c0c;
         box-shadow: 0 38px 100px rgba(0, 0, 0, 0.42);
+        container-type: inline-size;
       }
 
       .preview-bg {
@@ -851,7 +1087,7 @@
         align-self: center;
         color: #f6f3eb;
         font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif;
-        font-size: clamp(22px, 2.45vw, 30px);
+        font-size: clamp(16px, var(--preview-main-size, 6.2cqw), 34px);
         line-height: 1.74;
         font-weight: 600;
         text-shadow: none;
@@ -993,8 +1229,22 @@
       }
 
       @media (max-width: 1180px) {
+        body {
+          overflow: auto;
+        }
+
         .app-shell {
+          height: auto;
+          min-height: 100vh;
           grid-template-columns: 260px minmax(0, 1fr);
+          overflow: visible;
+        }
+
+        .sidebar,
+        .workspace,
+        .inspector {
+          height: auto;
+          overflow: visible;
         }
 
         .inspector {
@@ -1002,6 +1252,7 @@
           min-height: auto;
           border-left: 0;
           border-top: 1px solid var(--line);
+          position: static;
         }
 
         .phone-stage {
@@ -1127,8 +1378,10 @@
         </div>
 
         <nav class="nav-list" aria-label="工作区导航">
-          <a class="nav-item is-active" href="index.html"><i data-lucide="sparkles" aria-hidden="true"></i><span>创作台</span></a>
-          <a class="nav-item" href="background.html"><i data-lucide="image" aria-hidden="true"></i><span>背景生图</span></a>
+          <button class="nav-item" type="button" :class="{ 'is-active': sidePanel === 'project' }" @click="sidePanel = 'project'"><i data-lucide="folder-kanban" aria-hidden="true"></i><span>当前作品</span></button>
+          <button class="nav-item" type="button" :class="{ 'is-active': sidePanel === 'assets' }" @click="sidePanel = 'assets'; refreshMediaLibrary()"><i data-lucide="images" aria-hidden="true"></i><span>素材库</span></button>
+          <button class="nav-item" type="button" :class="{ 'is-active': sidePanel === 'background' }" @click="sidePanel = 'background'"><i data-lucide="wand-sparkles" aria-hidden="true"></i><span>背景候选</span></button>
+          <button class="nav-item" type="button" :class="{ 'is-active': sidePanel === 'jobs' }" @click="sidePanel = 'jobs'; refreshJobs()"><i data-lucide="list-video" aria-hidden="true"></i><span>任务队列</span></button>
         </nav>
 
         <div class="side-section">
@@ -1142,6 +1395,131 @@
               <span class="metric-label">字符</span>
             </div>
           </div>
+        </div>
+
+        <div class="side-panel" x-show="sidePanel === 'project'" x-transition>
+          <div class="side-panel-head">
+            <h3 class="side-title">作品状态</h3>
+            <span class="counter" x-text="projectStatus"></span>
+          </div>
+          <div class="side-card">
+            <label for="outputId">作品 ID</label>
+            <input id="outputId" x-model="outputId" placeholder="例如 direct_test" />
+            <div class="side-actions">
+              <button class="button primary" type="button" @click="saveProject()">
+                <i data-lucide="save" aria-hidden="true"></i>
+                保存作品
+              </button>
+              <button class="button ghost" type="button" @click="loadLatestProject()">
+                <i data-lucide="folder-open" aria-hidden="true"></i>
+                加载最近
+              </button>
+            </div>
+          </div>
+          <div class="project-list" x-show="projectItems.length">
+            <template x-for="project in projectItems.slice(0, 6)" :key="project.name">
+              <button class="project-item" type="button" @click="loadProject(project.name)">
+                <div class="project-name" x-text="project.displayName || project.name"></div>
+                <div class="project-meta" x-text="project.modifiedLabel"></div>
+              </button>
+            </template>
+          </div>
+          <div class="empty-state" x-show="!projectItems.length">保存后，当前文案、背景、封面和输出记录会成为一个本地作品。</div>
+        </div>
+
+        <div class="side-panel" x-show="sidePanel === 'assets'" x-transition>
+          <div class="side-panel-head">
+            <h3 class="side-title">本地素材</h3>
+            <button class="button icon-only ghost" type="button" title="刷新素材" aria-label="刷新素材" @click="refreshMediaLibrary()">
+              <i data-lucide="refresh-cw" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="asset-list" x-show="mediaItems.length">
+            <template x-for="item in mediaItems.slice(0, 16)" :key="item.path">
+              <button class="asset-item" type="button" @click="applyMediaItem(item)">
+                <span class="asset-thumb">
+                  <img x-show="item.kind === 'image'" :src="item.url" :alt="item.name" />
+                  <video x-show="item.kind === 'video'" :src="item.url" muted playsinline preload="metadata"></video>
+                </span>
+                <span>
+                  <span class="asset-name" x-text="item.name"></span>
+                  <span class="asset-meta" x-text="[item.kind === 'image' ? '图片' : '视频', item.dimensions, item.sizeLabel].filter(Boolean).join(' · ')"></span>
+                </span>
+              </button>
+            </template>
+          </div>
+          <div class="empty-state" x-show="!mediaItems.length" x-text="mediaStatus"></div>
+        </div>
+
+        <div class="side-panel" x-show="sidePanel === 'background'" x-transition>
+          <div class="side-panel-head">
+            <h3 class="side-title">背景候选</h3>
+            <span class="counter" x-text="backgroundStatus"></span>
+          </div>
+          <div class="side-card">
+            <label for="sidePrompt">背景提示词</label>
+            <textarea class="prompt-textarea" id="sidePrompt" x-model="prompt"></textarea>
+            <div class="range-row">
+              <input type="range" min="1" max="8" step="1" x-model.number="backgroundGenerateCount" />
+              <input type="number" min="1" max="8" step="1" x-model.number="backgroundGenerateCount" @input="backgroundGenerateCount = clampBackgroundGenerateCount(backgroundGenerateCount)" />
+            </div>
+            <button class="button primary" type="button" :disabled="generatingBackground" @click="backgroundSource = 'api'; generateBackground()">
+              <i data-lucide="wand-sparkles" aria-hidden="true"></i>
+              <span x-text="generatingBackground ? '生成中' : '生成候选'"></span>
+            </button>
+          </div>
+          <div class="candidate-list" x-show="backgroundImages.length">
+            <template x-for="(item, index) in backgroundImages" :key="`side-${item.name}-${index}`">
+              <button class="candidate-button" type="button" :class="{ 'is-active': activeBackgroundIndex === index }" @click="selectBackgroundIndex(index)">
+                <img :src="item.url || item.dataUrl || pathToLocalUrl(item.path)" :alt="item.name || '背景候选'" />
+              </button>
+            </template>
+          </div>
+          <div class="empty-state" x-show="!backgroundImages.length">生成或上传多张背景后，可以在这里直接切换候选图。</div>
+        </div>
+
+        <div class="side-panel" x-show="sidePanel === 'jobs'" x-transition>
+          <div class="side-panel-head">
+            <h3 class="side-title">任务队列</h3>
+            <button class="button icon-only ghost" type="button" title="刷新任务" aria-label="刷新任务" @click="refreshJobs()">
+              <i data-lucide="refresh-cw" aria-hidden="true"></i>
+            </button>
+          </div>
+          <div class="side-actions">
+            <button class="button ghost" type="button" @click="clearFinishedJobs()">
+              <i data-lucide="archive-x" aria-hidden="true"></i>
+              清理完成记录
+            </button>
+          </div>
+          <div class="job-list" x-show="jobHistory.length">
+            <template x-for="job in jobHistory" :key="job.localId || job.jobId">
+              <div class="job-item">
+                <div>
+                  <div class="job-name" x-text="job.name || job.jobId || '生成任务'"></div>
+                  <div class="job-meta" x-text="jobStatusLabel(job)"></div>
+                </div>
+                <div class="job-actions">
+                  <a class="button ghost" x-show="jobResultUrl(job)" :href="jobResultUrl(job)" target="_blank" rel="noreferrer">
+                    <i data-lucide="external-link" aria-hidden="true"></i>
+                    打开
+                  </a>
+                  <button class="button ghost" type="button" @click="retryJob(job)">
+                    <i data-lucide="rotate-cw" aria-hidden="true"></i>
+                    重试
+                  </button>
+                  <button class="button ghost" type="button" x-show="jobResultPath(job)" @click="copyJobPath(job)">
+                    <i data-lucide="copy" aria-hidden="true"></i>
+                    路径
+                  </button>
+                  <button class="button ghost" type="button" x-show="jobResultPath(job)" @click="clearJobFiles(job)">
+                    <i data-lucide="trash-2" aria-hidden="true"></i>
+                    文件
+                  </button>
+                </div>
+              </div>
+            </template>
+          </div>
+          <div class="empty-state" x-show="!jobHistory.length">运行生成后，任务进度、结果、重试和清理入口会留在这里。</div>
         </div>
       </aside>
 
@@ -1201,19 +1579,20 @@
                   @paste="window.setTimeout(() => splitBulkText(), 0)"
                   placeholder="粘贴一整段文案，系统会按标点和长度自动拆成片段"
                 ></textarea>
-                <div class="timeline-editor is-active">
+                <div class="timeline-list">
                   <template x-for="(segment, index) in segments" :key="segment.id">
-                    <div class="timeline-segment">
-                      <div class="segment-head">
+                    <div class="timeline-segment" :class="{ 'is-active': activeSegmentIndex === index }">
+                      <div class="segment-head" @click="activeSegmentIndex = index">
                         <div>
                           <div class="segment-index" x-text="`片段 ${String(index + 1).padStart(2, '0')}`"></div>
                           <div class="segment-time" x-text="segmentTimeLabel(index)"></div>
                         </div>
-                        <button class="button icon-only ghost" type="button" aria-label="删除片段" @click="removeSegment(index)">
+                        <button class="button icon-only ghost" type="button" aria-label="删除片段" @click.stop="removeSegment(index)">
                           <i data-lucide="trash-2" aria-hidden="true"></i>
                         </button>
                       </div>
-                      <div class="segment-settings">
+                      <div class="segment-excerpt" x-show="activeSegmentIndex !== index" x-text="segmentExcerpt(segment)"></div>
+                      <div class="segment-settings" x-show="activeSegmentIndex === index" x-transition>
                         <textarea class="segment-text" x-model="segment.text" @input="restartPreview()"></textarea>
                         <label class="segment-seconds">
                           <span class="counter">秒数</span>
@@ -1257,9 +1636,17 @@
                     <span class="upload-name" x-text="backgroundName || '使用默认预览背景'"></span>
                     <span class="upload-hint">选择图片后右侧预览会即时替换</span>
                   </span>
-                  <span class="button" aria-hidden="true"><i data-lucide="upload" aria-hidden="true"></i>选择</span>
+                  <span class="button" aria-hidden="true"><i data-lucide="upload" aria-hidden="true"></i>选择多张</span>
                 </label>
-                <input class="file-input" id="backgroundFile" type="file" accept="image/*" @change="handleBackgroundFile($event)" />
+                <input class="file-input" id="backgroundFile" type="file" accept="image/*" multiple @change="handleBackgroundFile($event)" />
+                <div class="background-strip" x-show="backgroundImages.length > 1">
+                  <template x-for="(item, index) in backgroundImages" :key="`${item.name}-${index}`">
+                    <div class="background-chip" :class="{ 'is-active': activeBackgroundIndex === index }">
+                      <span x-text="`${String(index + 1).padStart(2, '0')} · ${item.name || 'background'}`"></span>
+                      <span x-text="index === activeBackgroundIndex ? '当前' : ''"></span>
+                    </div>
+                  </template>
+                </div>
               </div>
 
               <div x-show="backgroundSource === 'api'">
@@ -1295,10 +1682,20 @@
                   </div>
                 </div>
 
+                <div class="field">
+                  <div class="label-row">
+                    <label for="backgroundGenerateCount">API 生成张数</label>
+                    <span class="counter" x-text="`${backgroundGenerateCount} 张`"></span>
+                  </div>
+                  <div class="range-row">
+                    <input id="backgroundGenerateCount" type="range" min="1" max="8" step="1" x-model.number="backgroundGenerateCount" />
+                    <input type="number" min="1" max="8" step="1" x-model.number="backgroundGenerateCount" @input="backgroundGenerateCount = clampBackgroundGenerateCount(backgroundGenerateCount)" />
+                  </div>
+                </div>
                 <div class="background-actions">
                   <button class="button primary" type="button" :disabled="generatingBackground" @click="generateBackground()">
                     <i data-lucide="wand-sparkles" aria-hidden="true"></i>
-                    <span x-text="generatingBackground ? '生成中' : '生成背景'"></span>
+                    <span x-text="generatingBackground ? '生成中' : (backgroundGenerateCount > 1 ? '生成多张背景' : '生成背景')"></span>
                   </button>
                   <a class="button ghost" x-show="hasBackground" :href="downloadBackgroundHref" :download="downloadBackgroundName">
                     <i data-lucide="download" aria-hidden="true"></i>
@@ -1308,6 +1705,14 @@
                     <i data-lucide="x" aria-hidden="true"></i>
                     清除背景
                   </button>
+                </div>
+                <div class="background-strip" x-show="backgroundImages.length > 1">
+                  <template x-for="(item, index) in backgroundImages" :key="`api-${item.name}-${index}`">
+                    <div class="background-chip" :class="{ 'is-active': activeBackgroundIndex === index }">
+                      <span x-text="`${String(index + 1).padStart(2, '0')} · ${item.name || 'background'}`"></span>
+                      <span x-text="index === activeBackgroundIndex ? '当前' : ''"></span>
+                    </div>
+                  </template>
                 </div>
               </div>
             </div>
@@ -1372,6 +1777,17 @@
                 <div class="field">
                   <label for="mainTextColor">主文字颜色</label>
                   <input id="mainTextColor" type="color" x-model="mainTextColor" />
+                </div>
+              </div>
+
+              <div class="field range-field">
+                <div class="label-row">
+                  <label for="mainTextSize">字体大小</label>
+                  <span class="counter" x-text="`${mainTextSize}px`"></span>
+                </div>
+                <div class="range-row">
+                  <input id="mainTextSize" type="range" min="24" max="72" step="1" x-model.number="mainTextSize" @input="restartPreview()" />
+                  <input type="number" min="24" max="72" step="1" x-model.number="mainTextSize" @input="mainTextSize = clampMainTextSize(mainTextSize); restartPreview()" />
                 </div>
               </div>
 
@@ -1625,6 +2041,7 @@
     <script>
       const STORAGE_KEY = "daoVideoStudioSettings";
       const TRANSFER_BACKGROUND_KEY = "daoVideoBackground";
+      const JOB_HISTORY_KEY = "daoVideoStudioJobs";
       const RATIO_OPTIONS = [
         { label: "1:1", value: "1:1" },
         { label: "3:2", value: "3:2" },
@@ -1659,6 +2076,7 @@
         return {
           ready: false,
           incomingBackground,
+          sidePanel: "project",
           textMode: "timeline",
           provider: "volcengine",
           backgroundSource: "api",
@@ -1686,6 +2104,7 @@
           customRatioH: 16,
           mainFontKey: "songti",
           mainTextColor: "#F5F4EF",
+          mainTextSize: 44,
           textTransition: "fade",
           backgroundEffect: "zoom-in",
           particleStyle: "ember",
@@ -1696,6 +2115,10 @@
           backgroundPath: "",
           backgroundName: "",
           backgroundProvider: "",
+          backgroundImages: [],
+          activeBackgroundIndex: 0,
+          backgroundCycleSeconds: 4,
+          backgroundGenerateCount: 3,
           coverSource: "api",
           coverPrompt: "安静书店封面，柔和电影光，留白适合文字，无文字，无水印，竖版 9:16",
           coverRatio: "9:16",
@@ -1716,6 +2139,7 @@
           coverImageRipple: true,
           coverRippleStrength: 55,
           activeIndex: 0,
+          activeSegmentIndex: 0,
           startedAt: Date.now(),
           running: false,
           generatingBackground: false,
@@ -1730,6 +2154,11 @@
           toastVisible: false,
           toastTimer: 0,
           previewTimer: 0,
+          mediaItems: [],
+          mediaStatus: "正在读取本地素材",
+          projectItems: [],
+          projectStatus: "未保存",
+          jobHistory: [],
           segments: [
             { id: 1, text: "你给我带来的欢乐", seconds: 2 },
             { id: 2, text: "让我未来的一切际遇", seconds: 2 },
@@ -1738,8 +2167,12 @@
 
           init() {
             this.restoreSettings();
+            this.restoreJobHistory();
             this.applyTransferredBackground();
             this.syncImageSizes();
+            this.refreshProjects();
+            this.refreshMediaLibrary({ silent: true });
+            this.refreshJobs({ silent: true });
             this.previewTimer = window.setInterval(() => this.tickPreview(), 260);
             this.$nextTick(() => {
               this.ready = true;
@@ -1784,7 +2217,8 @@
           },
 
           get previewMainStyle() {
-            return `color: ${this.mainTextColor}; font-family: ${this.mainFont.family};`;
+            const fontScale = Math.max(3.2, Math.min(10, this.clampMainTextSize(this.mainTextSize) / 720 * 100));
+            return `color: ${this.mainTextColor}; font-family: ${this.mainFont.family}; --preview-main-size: ${fontScale}cqw;`;
           },
 
           get coverTextStyle() {
@@ -1856,7 +2290,7 @@
           },
 
           get hasBackground() {
-            return Boolean(this.backgroundUrl || this.backgroundDataUrl || this.backgroundPath);
+            return Boolean(this.backgroundImages.length || this.backgroundUrl || this.backgroundDataUrl || this.backgroundPath);
           },
 
           get hasCover() {
@@ -1865,12 +2299,20 @@
 
           get backgroundStatus() {
             if (!this.hasBackground) return "默认预览背景";
+            if (this.backgroundImages.length > 1) return `${this.backgroundImages.length} 张背景轮播`;
             if (this.backgroundProvider === "api") return "API 背景已应用";
             return "本地背景已应用";
           },
 
+          get activeBackground() {
+            if (!this.backgroundImages.length) return null;
+            const index = Math.max(0, Math.min(this.activeBackgroundIndex, this.backgroundImages.length - 1));
+            return this.backgroundImages[index] || null;
+          },
+
           get previewBackgroundSrc() {
-            return this.backgroundUrl || this.backgroundDataUrl || this.pathToLocalUrl(this.backgroundPath) || "assets/preview-bg.jpg";
+            const active = this.activeBackground;
+            return active?.url || active?.dataUrl || this.pathToLocalUrl(active?.path) || this.backgroundUrl || this.backgroundDataUrl || this.pathToLocalUrl(this.backgroundPath) || "assets/preview-bg.jpg";
           },
 
           get coverPreviewSrc() {
@@ -1883,11 +2325,12 @@
           },
 
           get downloadBackgroundHref() {
-            return this.backgroundUrl || this.backgroundDataUrl || this.pathToLocalUrl(this.backgroundPath) || "#";
+            const active = this.activeBackground;
+            return active?.url || active?.dataUrl || this.pathToLocalUrl(active?.path) || this.backgroundUrl || this.backgroundDataUrl || this.pathToLocalUrl(this.backgroundPath) || "#";
           },
 
           get downloadBackgroundName() {
-            return this.backgroundName || "dao-background.png";
+            return this.activeBackground?.name || this.backgroundName || "dao-background.png";
           },
 
           fontOption(key) {
@@ -1901,6 +2344,210 @@
               if (index !== -1) return normalized.slice(index);
             }
             return "";
+          },
+
+          async refreshMediaLibrary(options = {}) {
+            if (!options.silent) this.mediaStatus = "正在读取本地素材";
+            try {
+              const response = await fetch("/media-library?kind=all", { cache: "no-store" });
+              const result = await response.json();
+              if (!response.ok || !result.ok) throw new Error(result.error || `HTTP ${response.status}`);
+              this.mediaItems = Array.isArray(result.items) ? result.items : [];
+              this.mediaStatus = this.mediaItems.length ? `${this.mediaItems.length} 个本地素材` : "还没有生成素材";
+            } catch (error) {
+              this.mediaStatus = error.message || "素材库读取失败";
+            }
+          },
+
+          applyMediaItem(item) {
+            if (!item) return;
+            if (item.kind === "image") {
+              this.applyBackground({
+                dataUrl: "",
+                url: item.url || "",
+                path: item.path || "",
+                name: item.name || "dao-background.png",
+                provider: "local",
+              });
+              this.sidePanel = "background";
+              this.showToast("已设为当前背景");
+              return;
+            }
+            if (item.kind === "video" && item.url) {
+              window.open(item.url, "_blank", "noreferrer");
+            }
+          },
+
+          selectBackgroundIndex(index) {
+            if (!this.backgroundImages.length) return;
+            this.activeBackgroundIndex = Math.max(0, Math.min(index, this.backgroundImages.length - 1));
+            const active = this.activeBackground;
+            this.backgroundDataUrl = active?.dataUrl || "";
+            this.backgroundUrl = active?.url || "";
+            this.backgroundPath = active?.path || "";
+            this.backgroundName = active?.name || "";
+            this.backgroundProvider = active?.provider || this.backgroundProvider;
+            this.restartPreview();
+            this.saveSettings();
+          },
+
+          projectSnapshot() {
+            const data = this.settingsSnapshot(true);
+            delete data.arkApiKey;
+            data.jobs = this.jobHistory.map((job) => ({
+              localId: job.localId,
+              jobId: job.jobId,
+              name: job.name,
+              status: job.status,
+              progress: job.progress,
+              stage: job.stage,
+              error: job.error,
+              result: job.result,
+              retryPayload: job.retryPayload || null,
+              created: job.created,
+              createdLabel: job.createdLabel,
+            }));
+            return data;
+          },
+
+          async refreshProjects() {
+            try {
+              const response = await fetch("/projects", { cache: "no-store" });
+              const result = await response.json();
+              if (!response.ok || !result.ok) throw new Error(result.error || `HTTP ${response.status}`);
+              this.projectItems = Array.isArray(result.items) ? result.items : [];
+              if (this.projectItems.length && this.projectStatus === "未保存") {
+                this.projectStatus = `${this.projectItems.length} 个本地作品`;
+              }
+            } catch {
+              this.projectStatus = "作品服务未连接";
+            }
+          },
+
+          async saveProject() {
+            const name = this.outputId || "current";
+            try {
+              const response = await fetch("/project/save", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ name, project: this.projectSnapshot() }),
+              });
+              const result = await response.json();
+              if (!response.ok || !result.ok) throw new Error(result.error || `HTTP ${response.status}`);
+              this.projectStatus = `已保存 ${result.item?.modifiedLabel || ""}`.trim();
+              await this.refreshProjects();
+              this.showToast("作品已保存");
+            } catch (error) {
+              this.projectStatus = error.message || "保存失败";
+              this.showToast("作品保存失败");
+            }
+          },
+
+          async loadLatestProject() {
+            if (!this.projectItems.length) await this.refreshProjects();
+            const latest = this.projectItems[0];
+            if (!latest) {
+              this.showToast("还没有本地作品");
+              return;
+            }
+            await this.loadProject(latest.name);
+          },
+
+          async loadProject(name) {
+            try {
+              const response = await fetch(`/project?name=${encodeURIComponent(name)}`, { cache: "no-store" });
+              const result = await response.json();
+              if (!response.ok || !result.ok) throw new Error(result.error || `HTTP ${response.status}`);
+              this.applyProjectData(result.project || {});
+              this.projectStatus = `已加载 ${result.savedAtLabel || name}`;
+              this.showToast("作品已加载");
+            } catch (error) {
+              this.projectStatus = error.message || "加载失败";
+              this.showToast("作品加载失败");
+            }
+          },
+
+          applyProjectData(saved) {
+            const savedBrandName = saved.brandName === "小岛书店" ? this.defaultBrandName : saved.brandName;
+            Object.assign(this, {
+              textMode: saved.textMode ?? this.textMode,
+              provider: "volcengine",
+              backgroundSource: saved.backgroundSource ?? this.backgroundSource,
+              singleText: saved.singleText ?? this.singleText,
+              bulkText: saved.bulkText ?? this.bulkText,
+              prompt: saved.prompt ?? this.prompt,
+              singleDuration: this.cleanSeconds(saved.singleDuration ?? this.singleDuration),
+              topTitle: saved.topTitle ?? this.topTitle,
+              topSubtitle: saved.topSubtitle ?? this.topSubtitle,
+              brandName: savedBrandName ?? this.brandName,
+              brandSubtitle: saved.brandSubtitle ?? this.brandSubtitle,
+              watermarkText: saved.watermarkText ?? this.watermarkText,
+              outputId: saved.outputId ?? this.outputId,
+              imageSize: saved.imageSize ?? this.imageSize,
+              backgroundRatio: saved.backgroundRatio ?? this.backgroundRatio,
+              customRatioW: saved.customRatioW ?? this.customRatioW,
+              customRatioH: saved.customRatioH ?? this.customRatioH,
+              mainFontKey: saved.mainFontKey ?? this.mainFontKey,
+              mainTextColor: saved.mainTextColor ?? this.mainTextColor,
+              mainTextSize: this.clampMainTextSize(saved.mainTextSize ?? this.mainTextSize),
+              textTransition: saved.textTransition ?? this.textTransition,
+              backgroundEffect: saved.backgroundEffect ?? this.backgroundEffect,
+              particleStyle: saved.particleStyle ?? this.particleStyle,
+              backgroundGenerateCount: this.clampBackgroundGenerateCount(saved.backgroundGenerateCount ?? this.backgroundGenerateCount),
+              motionEnabled: saved.motionEnabled ?? this.motionEnabled,
+              particlesEnabled: saved.particlesEnabled ?? this.particlesEnabled,
+              coverSource: saved.coverSource ?? this.coverSource,
+              coverPrompt: saved.coverPrompt ?? this.coverPrompt,
+              coverRatio: saved.coverRatio ?? this.coverRatio,
+              coverCustomRatioW: saved.coverCustomRatioW ?? this.coverCustomRatioW,
+              coverCustomRatioH: saved.coverCustomRatioH ?? this.coverCustomRatioH,
+              coverText: saved.coverText ?? this.coverText,
+              coverDuration: this.cleanSeconds(saved.coverDuration ?? this.coverDuration),
+              coverFontKey: saved.coverFontKey ?? this.coverFontKey,
+              coverTextColor: saved.coverTextColor ?? this.coverTextColor,
+              coverFontSize: Math.max(18, Math.min(96, Number(saved.coverFontSize ?? this.coverFontSize) || 64)),
+              coverTextX: this.clampPercent(saved.coverTextX ?? this.coverTextX),
+              coverTextY: this.clampPercent(saved.coverTextY ?? this.coverTextY),
+              coverImageRipple: saved.coverImageRipple ?? saved.coverTextRipple ?? this.coverImageRipple,
+              coverRippleStrength: Math.max(0, Math.min(100, Number(saved.coverRippleStrength ?? this.coverRippleStrength) || 0)),
+            });
+            if (Array.isArray(saved.segments) && saved.segments.length) {
+              this.segments = saved.segments.map((segment, index) => ({
+                id: segment.id || Date.now() + index,
+                text: String(segment.text || ""),
+                seconds: this.cleanSeconds(segment.seconds || 2),
+              }));
+            }
+            this.clearBackground();
+            if (Array.isArray(saved.backgroundImages) && saved.backgroundImages.length) {
+              this.applyBackgroundImages(saved.backgroundImages, saved.backgroundImages[0]?.provider || "local");
+            } else if (saved.background && (saved.background.dataUrl || saved.background.url || saved.background.path)) {
+              this.applyBackground({
+                dataUrl: saved.background.dataUrl || "",
+                url: saved.background.url || "",
+                path: saved.background.path || "",
+                name: saved.background.name || "",
+                provider: saved.background.provider || "",
+              });
+            }
+            this.clearCover();
+            if (saved.cover && (saved.cover.dataUrl || saved.cover.url || saved.cover.path)) {
+              this.applyCover({
+                dataUrl: saved.cover.dataUrl || "",
+                url: saved.cover.url || "",
+                path: saved.cover.path || "",
+                name: saved.cover.name || "",
+                provider: saved.cover.provider || "",
+              });
+            }
+            if (Array.isArray(saved.jobs)) {
+              this.jobHistory = saved.jobs;
+              this.saveJobHistory();
+            }
+            this.syncImageSizes();
+            this.restartPreview();
+            this.refreshIcons();
+            this.saveSettings();
           },
 
           ratioPair(value, customW = 9, customH = 16) {
@@ -1997,6 +2644,19 @@
             return `${this.formatSeconds(start)}s - ${this.formatSeconds(end)}s`;
           },
 
+          segmentExcerpt(segment) {
+            const text = String(segment?.text || "").replace(/\s+/g, " ").trim();
+            return text || "空片段";
+          },
+
+          clampMainTextSize(value) {
+            return Math.max(24, Math.min(72, Math.round(Number(value) || 44)));
+          },
+
+          clampBackgroundGenerateCount(value) {
+            return Math.max(1, Math.min(8, Math.round(Number(value) || 1)));
+          },
+
           normalizeSegmentSeconds(segment) {
             segment.seconds = this.cleanSeconds(segment.seconds);
           },
@@ -2066,6 +2726,7 @@
               text: part,
               seconds,
             }));
+            this.activeSegmentIndex = 0;
             this.restartPreview();
             this.refreshIcons();
           },
@@ -2084,9 +2745,13 @@
           },
 
           tickPreview() {
-            if (this.textMode !== "timeline") return;
             const total = Math.max(0.5, this.totalDuration);
             let elapsed = ((Date.now() - this.startedAt) / 1000) % total;
+            if (this.backgroundImages.length > 1) {
+              const cycle = Math.max(0.5, Number(this.backgroundCycleSeconds) || 4);
+              this.activeBackgroundIndex = Math.floor(((Date.now() - this.startedAt) / 1000) / cycle) % this.backgroundImages.length;
+            }
+            if (this.textMode !== "timeline") return;
             const items = this.timelineItems;
             for (let index = 0; index < items.length; index += 1) {
               elapsed -= items[index].seconds;
@@ -2100,6 +2765,7 @@
 
           addSegment() {
             this.segments.push({ id: Date.now(), text: "新的文案片段", seconds: 2 });
+            this.activeSegmentIndex = this.segments.length - 1;
             this.restartPreview();
             this.refreshIcons();
           },
@@ -2111,6 +2777,7 @@
               return;
             }
             this.segments.splice(index, 1);
+            this.activeSegmentIndex = Math.min(this.activeSegmentIndex, this.segments.length - 1);
             this.restartPreview();
             this.refreshIcons();
           },
@@ -2121,6 +2788,7 @@
               { id: 2, text: "让我未来的一切际遇", seconds: 2 },
               { id: 3, text: "都相形见绌", seconds: 2 },
             ];
+            this.activeSegmentIndex = 0;
             this.bulkText = this.segments.map((segment) => segment.text).join("，");
             this.restartPreview();
             this.refreshIcons();
@@ -2132,8 +2800,160 @@
             } else {
               this.bulkText = "";
               this.segments = [{ id: Date.now(), text: "", seconds: 2 }];
+              this.activeSegmentIndex = 0;
             }
             this.restartPreview();
+          },
+
+          sanitizeRetryPayload(payload) {
+            const clone = JSON.parse(JSON.stringify(payload || {}));
+            clone.arkApiKey = "";
+            clone.backgroundImages = Array.isArray(clone.backgroundImages)
+              ? clone.backgroundImages.map((item) => ({ ...item, dataUrl: item.path || item.url ? "" : item.dataUrl || "" }))
+              : [];
+            if (clone.backgroundPath || clone.backgroundImages.length) clone.backgroundDataUrl = "";
+            if (clone.coverPath) clone.coverDataUrl = "";
+            return clone;
+          },
+
+          restoreJobHistory() {
+            try {
+              const raw = localStorage.getItem(JOB_HISTORY_KEY);
+              this.jobHistory = raw ? JSON.parse(raw) : [];
+            } catch {
+              this.jobHistory = [];
+              localStorage.removeItem(JOB_HISTORY_KEY);
+            }
+          },
+
+          saveJobHistory() {
+            try {
+              localStorage.setItem(JOB_HISTORY_KEY, JSON.stringify(this.jobHistory.slice(0, 30)));
+            } catch {
+              localStorage.removeItem(JOB_HISTORY_KEY);
+            }
+          },
+
+          createJobEntry(payload) {
+            const now = Date.now();
+            const entry = {
+              localId: `local-${now}`,
+              jobId: "",
+              name: payload.id || "生成任务",
+              status: "queued",
+              progress: 0,
+              stage: "等待提交",
+              error: "",
+              result: null,
+              created: now / 1000,
+              createdLabel: new Date(now).toLocaleString(),
+              retryPayload: this.sanitizeRetryPayload(payload),
+            };
+            this.jobHistory = [entry, ...this.jobHistory.filter((job) => job.localId !== entry.localId)].slice(0, 30);
+            this.saveJobHistory();
+            return entry;
+          },
+
+          updateJobEntry(id, patch) {
+            const index = this.jobHistory.findIndex((job) => job.localId === id || job.jobId === id);
+            if (index === -1) return;
+            this.jobHistory[index] = { ...this.jobHistory[index], ...patch };
+            this.jobHistory = [...this.jobHistory];
+            this.saveJobHistory();
+          },
+
+          mergeServerJobs(items) {
+            for (const item of items || []) {
+              const index = this.jobHistory.findIndex((job) => job.jobId && job.jobId === item.jobId);
+              if (index === -1) {
+                this.jobHistory.unshift({ ...item, localId: item.jobId, retryPayload: null });
+              } else {
+                this.jobHistory[index] = { ...this.jobHistory[index], ...item };
+              }
+            }
+            this.jobHistory.sort((a, b) => Number(b.created || 0) - Number(a.created || 0));
+            this.jobHistory = this.jobHistory.slice(0, 30);
+            this.saveJobHistory();
+          },
+
+          async refreshJobs(options = {}) {
+            try {
+              const response = await fetch("/jobs", { cache: "no-store" });
+              const result = await response.json();
+              if (!response.ok || !result.ok) throw new Error(result.error || `HTTP ${response.status}`);
+              this.mergeServerJobs(result.items || []);
+            } catch {
+              if (!options.silent) this.showToast("任务服务未连接");
+            }
+          },
+
+          jobResultUrl(job) {
+            const result = job?.result || {};
+            return result.outputUrl || this.pathToLocalUrl(result.output) || "";
+          },
+
+          jobResultPath(job) {
+            const result = job?.result || {};
+            return result.output || "";
+          },
+
+          jobStatusLabel(job) {
+            const labels = { queued: "等待提交", running: "生成中", done: "已完成", error: "失败" };
+            const progress = Number.isFinite(Number(job.progress)) ? ` · ${Math.round(Number(job.progress))}%` : "";
+            const stage = job.error || job.stage || labels[job.status] || job.status || "任务";
+            const time = job.createdLabel ? ` · ${job.createdLabel}` : "";
+            return `${stage}${progress}${time}`;
+          },
+
+          async retryJob(job) {
+            const payload = job?.retryPayload ? JSON.parse(JSON.stringify(job.retryPayload)) : this.buildGeneratePayload();
+            payload.arkApiKey = this.arkApiKey;
+            await this.runGenerate(payload);
+            this.sidePanel = "jobs";
+          },
+
+          async copyJobPath(job) {
+            const path = this.jobResultPath(job);
+            if (!path) return;
+            try {
+              await navigator.clipboard.writeText(path);
+              this.showToast("输出路径已复制");
+            } catch {
+              this.showToast(path);
+            }
+          },
+
+          async clearJobFiles(job) {
+            const result = job?.result || {};
+            const paths = [result.output, result.coverOutput].filter(Boolean);
+            if (!paths.length) return;
+            try {
+              const response = await fetch("/media-library/delete", {
+                method: "POST",
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({ paths, jobId: job.jobId || "" }),
+              });
+              const data = await response.json();
+              if (!response.ok || !data.ok) throw new Error((data.errors || [data.error || "清理失败"]).join("；"));
+              this.updateJobEntry(job.localId || job.jobId, { result: null, stage: "输出文件已清理" });
+              await this.refreshMediaLibrary({ silent: true });
+              this.showToast("输出文件已清理");
+            } catch (error) {
+              this.showToast(error.message || "清理失败");
+            }
+          },
+
+          async clearFinishedJobs() {
+            this.jobHistory = this.jobHistory.filter((job) => job.status === "running" || job.status === "queued");
+            this.saveJobHistory();
+            try {
+              const response = await fetch("/jobs/clear", { method: "POST" });
+              const result = await response.json();
+              if (response.ok && result.ok) this.mergeServerJobs(result.items || []);
+            } catch {
+              // 本地记录已清理，后端离线时不阻断用户操作。
+            }
+            this.showToast("任务记录已清理");
           },
 
           buildGeneratePayload() {
@@ -2154,12 +2974,14 @@
               watermarkText: this.watermarkText,
               mainFont: this.mainFont.path,
               mainTextColor: this.mainTextColor,
+              mainTextSize: this.clampMainTextSize(this.mainTextSize),
               textTransition: this.textTransition,
               backgroundEffect: this.motionEnabled ? this.backgroundEffect : "none",
               particleStyle: this.particlesEnabled ? this.particleStyle : "none",
               arkApiKey: this.arkApiKey,
               backgroundPath: this.backgroundPath,
               backgroundDataUrl: this.backgroundPath ? "" : this.backgroundDataUrl,
+              backgroundImages: this.backgroundImages,
               backgroundName: this.backgroundName,
               coverDataUrl: this.coverPath ? "" : this.coverDataUrl,
               coverPath: this.coverPath,
@@ -2179,7 +3001,10 @@
             };
           },
 
-          async runGenerate() {
+          async runGenerate(payloadOverride = null) {
+            const payload = payloadOverride || this.buildGeneratePayload();
+            const entry = this.createJobEntry(payload);
+            this.sidePanel = "jobs";
             this.running = true;
             this.runProgress = 0;
             this.resultVideoUrl = "";
@@ -2191,7 +3016,7 @@
               const response = await fetch("/generate", {
                 method: "POST",
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(this.buildGeneratePayload()),
+                body: JSON.stringify(payload),
               });
               const result = await response.json();
               if (!response.ok || !result.ok) {
@@ -2199,11 +3024,24 @@
                 throw new Error(String(detail).slice(0, 260));
               }
               if (result.jobId && !result.outputUrl) {
-                await this.watchGenerateJob(result.jobId);
+                this.updateJobEntry(entry.localId, {
+                  jobId: result.jobId,
+                  status: "running",
+                  progress: 0,
+                  stage: "任务已提交",
+                });
+                await this.watchGenerateJob(result.jobId, entry.localId);
               } else {
-                this.applyGenerateResult(result);
+                this.applyGenerateResult(result, entry.localId);
               }
             } catch (error) {
+              const message = error instanceof TypeError ? "未检测到本地生成服务" : error.message || "生成失败";
+              this.updateJobEntry(entry.localId, {
+                status: "error",
+                progress: 100,
+                stage: "生成失败",
+                error: message,
+              });
               if (error instanceof TypeError) {
                 this.statusLabel = "Offline";
                 this.statusText = "未检测到本地生成服务";
@@ -2223,31 +3061,54 @@
             return new Promise((resolve) => window.setTimeout(resolve, ms));
           },
 
-          async watchGenerateJob(jobId) {
+          async watchGenerateJob(jobId, localId = jobId) {
             while (true) {
               const response = await fetch(`/generate-status?job=${encodeURIComponent(jobId)}&t=${Date.now()}`, { cache: "no-store" });
               const status = await response.json();
               if (!response.ok || !status.ok) {
                 throw new Error(status.error || `HTTP ${response.status}`);
               }
-              this.runProgress = Math.max(this.runProgress, Math.max(0, Math.min(100, Number(status.progress) || 0)));
+              const progress = Math.max(0, Math.min(100, Number(status.progress) || 0));
+              this.runProgress = Math.max(this.runProgress, progress);
               this.statusText = status.stage || "正在生成";
               this.runNote = `${status.stage || "正在生成"} · ${Math.round(this.runProgress)}%`;
+              this.updateJobEntry(localId, {
+                jobId,
+                status: status.status || "running",
+                progress: this.runProgress,
+                stage: status.stage || "正在生成",
+                error: status.error || "",
+                result: status.result || null,
+              });
               if (status.status === "done") {
-                this.applyGenerateResult(status.result || {});
+                this.applyGenerateResult(status.result || {}, localId);
                 return;
               }
               if (status.status === "error") {
+                this.updateJobEntry(localId, {
+                  status: "error",
+                  progress: this.runProgress,
+                  stage: status.stage || "生成失败",
+                  error: status.error || status.stage || "生成失败",
+                });
                 throw new Error(status.error || status.stage || "生成失败");
               }
               await this.sleep(1000);
             }
           },
 
-          applyGenerateResult(result) {
+          applyGenerateResult(result, localId = "") {
             const videoUrl = result.outputUrl || this.pathToLocalUrl(result.output) || "";
             const coverUrl = result.coverOutputUrl || this.pathToLocalUrl(result.coverOutput) || "";
             if (!videoUrl) {
+              if (localId) {
+                this.updateJobEntry(localId, {
+                  status: "error",
+                  progress: 100,
+                  stage: "生成结果缺少视频地址",
+                  error: "生成完成但没有返回视频地址",
+                });
+              }
               throw new Error("生成完成但没有返回视频地址");
             }
             this.runProgress = 100;
@@ -2261,6 +3122,17 @@
                 ? "，封面已单独导出"
                 : "";
             this.runNote = `生成完成，可以打开视频${coverState}`;
+            if (localId) {
+              this.updateJobEntry(localId, {
+                status: "done",
+                progress: 100,
+                stage: "生成完成",
+                error: "",
+                result,
+              });
+            }
+            this.refreshMediaLibrary({ silent: true });
+            this.refreshJobs({ silent: true });
             this.showToast("视频已生成");
           },
 
@@ -2269,70 +3141,101 @@
               this.showToast("请填写背景提示词");
               return;
             }
+            const count = this.clampBackgroundGenerateCount(this.backgroundGenerateCount);
+            this.backgroundGenerateCount = count;
             this.generatingBackground = true;
             this.statusLabel = "Generating";
-            this.statusText = "正在生成背景图";
+            const images = [];
             try {
-              const response = await fetch("/generate-background", {
-                method: "POST",
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  id: `${this.outputId || "background"}_${Date.now()}`,
-                  provider: "volcengine",
-                  prompt: this.prompt,
-                  arkApiKey: this.arkApiKey,
-                  size: this.currentImageSize("background"),
-                }),
-              });
-              const result = await response.json();
-              if (!response.ok || !result.ok) {
-                throw new Error(result.error || `HTTP ${response.status}`);
+              for (let index = 0; index < count; index += 1) {
+                this.statusText = count > 1 ? `正在生成背景 ${index + 1}/${count}` : "正在生成背景图";
+                const response = await fetch("/generate-background", {
+                  method: "POST",
+                  headers: { "Content-Type": "application/json" },
+                  body: JSON.stringify({
+                    id: `${this.outputId || "background"}_${Date.now()}_${index + 1}`,
+                    provider: "volcengine",
+                    prompt: this.prompt,
+                    arkApiKey: this.arkApiKey,
+                    size: this.currentImageSize("background"),
+                  }),
+                });
+                const result = await response.json();
+                if (!response.ok || !result.ok) {
+                  throw new Error(result.error || `HTTP ${response.status}`);
+                }
+                images.push({
+                  dataUrl: result.imageDataUrl,
+                  url: result.outputUrl || "",
+                  path: result.output || "",
+                  name: count > 1 ? `volcengine-background-${String(index + 1).padStart(2, "0")}.png` : "volcengine-background.png",
+                  provider: "api",
+                });
               }
-              this.applyBackground({
-                dataUrl: result.imageDataUrl,
-                url: result.outputUrl || "",
-                path: result.output || "",
-                name: "volcengine-background.png",
-                provider: "api",
-              });
+              this.applyBackgroundImages(images, "api");
               this.statusLabel = "Done";
-              this.statusText = "API 背景图已应用到预览";
-              this.showToast("背景图已生成");
+              this.statusText = count > 1 ? `${count} 张 API 背景已加入轮播` : "API 背景图已应用到预览";
+              this.showToast(count > 1 ? "API 背景轮播已生成" : "背景图已生成");
             } catch (error) {
+              if (images.length) {
+                this.applyBackgroundImages(images, "api");
+              }
               this.statusLabel = "Failed";
               this.statusText = error.message || "背景生成失败";
-              this.showToast("背景生成失败");
+              this.showToast(images.length ? "部分背景已生成" : "背景生成失败");
             } finally {
               this.generatingBackground = false;
             }
           },
+          readFileAsDataUrl(file) {
+            return new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onload = () => resolve(String(reader.result || ""));
+              reader.onerror = () => reject(reader.error || new Error("File read failed"));
+              reader.readAsDataURL(file);
+            });
+          },
 
-          handleBackgroundFile(event) {
-            const file = event.target.files?.[0];
-            if (!file) return;
-            const reader = new FileReader();
-            reader.onload = () => {
-              this.applyBackground({
-                dataUrl: String(reader.result || ""),
+          async handleBackgroundFile(event) {
+            const files = Array.from(event.target.files || []);
+            if (!files.length) return;
+            const images = await Promise.all(
+              files.map(async (file) => ({
+                dataUrl: await this.readFileAsDataUrl(file),
                 url: "",
                 path: "",
                 name: file.name,
                 provider: "local",
-              });
-              this.statusLabel = "Local";
-              this.statusText = "本地图片已应用到预览";
-              this.showToast("本地背景已应用");
-            };
-            reader.readAsDataURL(file);
+              }))
+            );
+            this.applyBackgroundImages(images, "local");
+            this.statusLabel = "Local";
+            this.statusText = images.length > 1 ? `${images.length} 张本地背景将轮播` : "本地背景已应用";
+            this.showToast(images.length > 1 ? "本地背景轮播已应用" : "本地背景已应用");
+            event.target.value = "";
           },
 
-          applyBackground({ dataUrl = "", url = "", path = "", name = "", provider = "local" }) {
-            this.backgroundDataUrl = dataUrl;
-            this.backgroundUrl = url;
-            this.backgroundPath = path;
-            this.backgroundName = name || "dao-background.png";
-            this.backgroundProvider = provider;
-            this.backgroundSource = provider === "api" ? "api" : "local";
+          normalizeBackgroundItem(item, fallbackProvider = "local") {
+            return {
+              dataUrl: String(item?.dataUrl || ""),
+              url: String(item?.url || ""),
+              path: String(item?.path || ""),
+              name: String(item?.name || "dao-background.png"),
+              provider: String(item?.provider || fallbackProvider || "local"),
+            };
+          },
+
+          applyBackgroundImages(images, provider = "local") {
+            const normalized = images.map((item) => this.normalizeBackgroundItem(item, provider)).filter((item) => item.dataUrl || item.url || item.path);
+            this.backgroundImages = normalized;
+            this.activeBackgroundIndex = 0;
+            const first = normalized[0] || {};
+            this.backgroundDataUrl = first.dataUrl || "";
+            this.backgroundUrl = first.url || "";
+            this.backgroundPath = first.path || "";
+            this.backgroundName = normalized.length > 1 ? `${normalized.length} backgrounds` : first.name || "";
+            this.backgroundProvider = first.provider || provider || "";
+            this.backgroundSource = this.backgroundProvider === "api" ? "api" : "local";
             this.$nextTick(() => {
               const preview = document.querySelector(".preview-bg");
               if (preview) preview.src = this.previewBackgroundSrc;
@@ -2340,7 +3243,13 @@
             this.saveSettings();
           },
 
+          applyBackground({ dataUrl = "", url = "", path = "", name = "", provider = "local" }) {
+            this.applyBackgroundImages([{ dataUrl, url, path, name, provider }], provider);
+          },
+
           clearBackground() {
+            this.backgroundImages = [];
+            this.activeBackgroundIndex = 0;
             this.backgroundDataUrl = "";
             this.backgroundUrl = "";
             this.backgroundPath = "";
@@ -2349,7 +3258,6 @@
             this.saveSettings();
             this.showToast("背景已清除");
           },
-
           async generateCoverImage() {
             if (!this.coverPrompt.trim()) {
               this.showToast("请填写封面提示词");
@@ -2517,11 +3425,14 @@
               watermarkText: this.watermarkText,
               mainFontKey: this.mainFontKey,
               mainTextColor: this.mainTextColor,
+              mainTextSize: this.clampMainTextSize(this.mainTextSize),
               textTransition: this.textTransition,
               backgroundEffect: this.backgroundEffect,
               particleStyle: this.particleStyle,
+              backgroundGenerateCount: this.clampBackgroundGenerateCount(this.backgroundGenerateCount),
               backgroundName: this.backgroundName,
               backgroundPath: this.backgroundPath,
+              backgroundImages: this.backgroundImages,
               coverName: this.coverName,
               coverText: this.coverText,
               coverFontSize: this.coverFontSize,
@@ -2557,9 +3468,11 @@
             this.coverRatio = "9:16";
             this.mainFontKey = "songti";
             this.mainTextColor = "#F5F4EF";
+            this.mainTextSize = 44;
             this.textTransition = "fade";
             this.backgroundEffect = "zoom-in";
             this.particleStyle = "ember";
+            this.backgroundGenerateCount = 3;
             this.coverPrompt = "安静书店封面，柔和电影光，留白适合文字，无文字，无水印，竖版 9:16";
             this.coverText = this.defaultTopTitle;
             this.coverDuration = 2;
@@ -2624,9 +3537,11 @@
               customRatioH: this.customRatioH,
               mainFontKey: this.mainFontKey,
               mainTextColor: this.mainTextColor,
+              mainTextSize: this.clampMainTextSize(this.mainTextSize),
               textTransition: this.textTransition,
               backgroundEffect: this.backgroundEffect,
               particleStyle: this.particleStyle,
+              backgroundGenerateCount: this.clampBackgroundGenerateCount(this.backgroundGenerateCount),
               motionEnabled: this.motionEnabled,
               particlesEnabled: this.particlesEnabled,
               segments: this.segments,
@@ -2637,6 +3552,7 @@
                 name: this.backgroundName,
                 provider: this.backgroundProvider,
               },
+              backgroundImages: includeInlineBackground ? this.backgroundImages : this.backgroundImages.map((item) => ({ ...item, dataUrl: "" })),
               coverSource: this.coverSource,
               coverPrompt: this.coverPrompt,
               coverRatio: this.coverRatio,
@@ -2702,9 +3618,11 @@
                 customRatioH: saved.customRatioH ?? this.customRatioH,
                 mainFontKey: saved.mainFontKey ?? this.mainFontKey,
                 mainTextColor: saved.mainTextColor ?? this.mainTextColor,
+                mainTextSize: this.clampMainTextSize(saved.mainTextSize ?? this.mainTextSize),
                 textTransition: saved.textTransition ?? this.textTransition,
                 backgroundEffect: saved.backgroundEffect ?? this.backgroundEffect,
                 particleStyle: saved.particleStyle ?? this.particleStyle,
+                backgroundGenerateCount: this.clampBackgroundGenerateCount(saved.backgroundGenerateCount ?? this.backgroundGenerateCount),
                 motionEnabled: saved.motionEnabled ?? this.motionEnabled,
                 particlesEnabled: saved.particlesEnabled ?? this.particlesEnabled,
                 coverSource: saved.coverSource ?? this.coverSource,
@@ -2729,7 +3647,10 @@
                   seconds: this.cleanSeconds(segment.seconds || 2),
                 }));
               }
-              if (!this.incomingBackground && saved.background && (saved.background.dataUrl || saved.background.url || saved.background.path)) {
+              if (!this.incomingBackground && Array.isArray(saved.backgroundImages) && saved.backgroundImages.length) {
+                this.applyBackgroundImages(saved.backgroundImages, saved.backgroundImages[0]?.provider || "local");
+              }
+              if (!this.incomingBackground && !this.backgroundImages.length && saved.background && (saved.background.dataUrl || saved.background.url || saved.background.path)) {
                 this.applyBackground({
                   dataUrl: saved.background.dataUrl || "",
                   url: saved.background.url || "",
