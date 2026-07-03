@@ -563,22 +563,89 @@
         overflow: hidden;
         background: #0a0c0c;
         border: 1px solid var(--line-strong);
+        touch-action: none;
+        container-type: inline-size;
+        --cover-image-blur: 10px;
       }
 
-      .cover-preview img {
+      .cover-preview .cover-image {
         position: absolute;
         inset: 0;
         width: 100%;
         height: 100%;
         object-fit: cover;
+        pointer-events: none;
+      }
+
+      .cover-image-blur {
+        display: none;
+      }
+
+      .cover-preview.is-image-ripple .cover-image-blur {
+        display: block;
+        filter: blur(var(--cover-image-blur));
+        transform: scale(1.055);
+      }
+
+      .cover-preview.is-image-ripple .cover-image-clear {
+        animation: coverCenterReveal 2.4s ease-out infinite;
+        clip-path: circle(0% at 50% 50%);
+      }
+
+      .cover-preview.is-image-ripple::before {
+        content: "";
+        position: absolute;
+        inset: -8%;
+        z-index: 1;
+        pointer-events: none;
+        background:
+          radial-gradient(circle at center, transparent 0 22%, rgba(245, 241, 231, 0.18) 25%, transparent 31%),
+          radial-gradient(circle at center, transparent 0 35%, rgba(245, 241, 231, 0.12) 38%, transparent 46%);
+        mix-blend-mode: screen;
+        opacity: 0;
+        animation: coverImageRipple 2.4s ease-out infinite;
       }
 
       .cover-preview::after {
         content: "";
         position: absolute;
         inset: 0;
+        z-index: 2;
         background: linear-gradient(180deg, rgba(0, 0, 0, 0.42), transparent 42%, rgba(0, 0, 0, 0.46));
         pointer-events: none;
+      }
+
+      @keyframes coverCenterReveal {
+        0% {
+          clip-path: circle(0% at 50% 50%);
+          filter: blur(3px);
+        }
+        46% {
+          clip-path: circle(34% at 50% 50%);
+          filter: blur(0.8px);
+        }
+        78%,
+        100% {
+          clip-path: circle(92% at 50% 50%);
+          filter: blur(0);
+        }
+      }
+
+      @keyframes coverImageRipple {
+        0% {
+          transform: scale(0.58);
+          opacity: 0;
+          filter: blur(6px);
+        }
+        34% {
+          opacity: 0.82;
+          filter: blur(2px);
+        }
+        100% {
+          transform: scale(1.32);
+          opacity: 0;
+          filter: blur(0);
+        }
       }
 
       .cover-empty {
@@ -594,11 +661,11 @@
 
       .cover-text {
         position: absolute;
-        z-index: 1;
-        left: 12%;
-        right: 12%;
+        z-index: 3;
+        left: 50%;
         top: 42%;
-        transform: translateY(-50%);
+        width: min(88%, 230px);
+        transform: translate(-50%, -50%);
         color: #f5f1e7;
         font-size: 24px;
         line-height: 1.55;
@@ -606,7 +673,37 @@
         text-align: center;
         white-space: pre-line;
         overflow-wrap: anywhere;
-        text-shadow: 0 2px 12px rgba(0, 0, 0, 0.6);
+        text-shadow: none;
+        cursor: grab;
+        user-select: none;
+        touch-action: none;
+        border-radius: 8px;
+        padding: 3px 5px;
+      }
+
+      .cover-text:active {
+        cursor: grabbing;
+      }
+
+      .cover-editor-tools {
+        display: grid;
+        gap: 12px;
+        margin-bottom: 14px;
+      }
+
+      .cover-control-grid {
+        display: grid;
+        grid-template-columns: repeat(2, minmax(0, 1fr));
+        gap: 12px;
+      }
+
+      .cover-control {
+        display: grid;
+        gap: 7px;
+      }
+
+      .cover-control .label-row {
+        min-height: 18px;
       }
 
       .bulk-textarea {
@@ -1032,8 +1129,6 @@
         <nav class="nav-list" aria-label="工作区导航">
           <a class="nav-item is-active" href="index.html"><i data-lucide="sparkles" aria-hidden="true"></i><span>创作台</span></a>
           <a class="nav-item" href="background.html"><i data-lucide="image" aria-hidden="true"></i><span>背景生图</span></a>
-          <a class="nav-item" href="#text"><i data-lucide="subtitles" aria-hidden="true"></i><span>文字模板</span></a>
-          <a class="nav-item" href="#export"><i data-lucide="badge-check" aria-hidden="true"></i><span>导出检查</span></a>
         </nav>
 
         <div class="side-section">
@@ -1176,7 +1271,7 @@
                 <div class="field provider-key-field">
                   <label for="arkApiKey">火山 API Key</label>
                   <input id="arkApiKey" type="password" autocomplete="off" placeholder="可留空，后端会读取 ARK_API_KEY" x-model="arkApiKey" />
-                  <div class="counter">保存在本机浏览器，刷新后仍可继续使用。</div>
+                  <div class="counter">保存在本机浏览器，只发送给本机后端。</div>
                 </div>
 
                 <div class="field">
@@ -1303,34 +1398,7 @@
                 </div>
               </div>
 
-              <div class="mini-grid">
-                <div class="field">
-                  <label for="outputId">文件标识</label>
-                  <input id="outputId" x-model="outputId" />
-                </div>
-              </div>
-
-              <div class="toggle-row">
-                <div>
-                  <div class="label">背景运动</div>
-                  <div class="counter" x-text="backgroundEffectLabel"></div>
-                </div>
-                <label class="switch">
-                  <input type="checkbox" x-model="motionEnabled" />
-                  <span class="slider"></span>
-                </label>
-              </div>
-              <div class="toggle-row">
-                <div>
-                  <div class="label">粒子氛围</div>
-                  <div class="counter">火光 / 尘粒</div>
-                </div>
-                <label class="switch">
-                  <input type="checkbox" x-model="particlesEnabled" />
-                  <span class="slider"></span>
-                </label>
-              </div>
-              <div class="field" x-show="particlesEnabled">
+              <div class="field">
                 <label for="particleStyle">粒子特效</label>
                 <select id="particleStyle" x-model="particleStyle">
                   <option value="ember">暖光粒子</option>
@@ -1346,7 +1414,20 @@
                   <i data-lucide="play" aria-hidden="true"></i>
                   <span x-text="running ? '生成中' : '运行生成'"></span>
                 </button>
-                <div class="run-note" x-html="runNote"></div>
+                <div class="run-progress" x-show="running">
+                  <div class="run-progress-bar" :style="`width: ${runProgress}%`"></div>
+                </div>
+                <div class="run-note" x-text="runNote"></div>
+                <div class="run-links" x-show="resultVideoUrl || resultCoverUrl">
+                  <a class="button ghost" x-show="resultVideoUrl" :href="resultVideoUrl" target="_blank" rel="noreferrer">
+                    <i data-lucide="clapperboard" aria-hidden="true"></i>
+                    打开视频
+                  </a>
+                  <a class="button ghost" x-show="resultCoverUrl" :href="resultCoverUrl" target="_blank" rel="noreferrer">
+                    <i data-lucide="image" aria-hidden="true"></i>
+                    打开封面
+                  </a>
+                </div>
               </div>
             </div>
           </div>
@@ -1430,6 +1511,48 @@
                   <label for="coverText">封面文字</label>
                   <textarea class="prompt-textarea" id="coverText" x-model="coverText" placeholder="封面标题或一句话"></textarea>
                 </div>
+                <div class="cover-editor-tools">
+                  <div class="cover-control-grid">
+                    <div class="cover-control">
+                      <div class="label-row">
+                        <label for="coverFontSize">字号</label>
+                        <span class="counter" x-text="`${coverFontSize}px`"></span>
+                      </div>
+                      <input id="coverFontSize" type="range" min="18" max="96" step="1" x-model.number="coverFontSize" />
+                    </div>
+                    <div class="cover-control">
+                      <div class="label-row">
+                        <label for="coverTextX">水平</label>
+                        <span class="counter" x-text="`${Math.round(coverTextX)}%`"></span>
+                      </div>
+                      <input id="coverTextX" type="range" min="0" max="100" step="1" x-model.number="coverTextX" />
+                    </div>
+                    <div class="cover-control">
+                      <div class="label-row">
+                        <label for="coverTextY">垂直</label>
+                        <span class="counter" x-text="`${Math.round(coverTextY)}%`"></span>
+                      </div>
+                      <input id="coverTextY" type="range" min="0" max="100" step="1" x-model.number="coverTextY" />
+                    </div>
+                    <div class="cover-control">
+                      <div class="label-row">
+                        <label for="coverRippleStrength">背景波纹</label>
+                        <span class="counter" x-text="coverImageRipple ? `${coverRippleStrength}%` : '关闭'"></span>
+                      </div>
+                      <input id="coverRippleStrength" type="range" min="0" max="100" step="5" x-model.number="coverRippleStrength" @input="coverImageRipple = coverRippleStrength > 0" />
+                    </div>
+                  </div>
+                  <div class="timeline-actions">
+                    <button class="button ghost" type="button" @click="coverImageRipple = !coverImageRipple; if (coverImageRipple && coverRippleStrength <= 0) coverRippleStrength = 55">
+                      <i data-lucide="waves" aria-hidden="true"></i>
+                      <span x-text="coverImageRipple ? '关闭背景波纹' : '开启背景波纹'"></span>
+                    </button>
+                    <button class="button ghost" type="button" @click="resetCoverTextLayout()">
+                      <i data-lucide="rotate-ccw" aria-hidden="true"></i>
+                      重置文字
+                    </button>
+                  </div>
+                </div>
                 <div class="style-grid">
                   <div class="field">
                     <label for="coverFontKey">封面字体</label>
@@ -1444,10 +1567,11 @@
                     <input id="coverTextColor" type="color" x-model="coverTextColor" />
                   </div>
                 </div>
-                <div class="cover-preview">
-                  <img x-show="coverPreviewSrc" :src="coverPreviewSrc" alt="封面图预览" />
+                <div class="cover-preview" :class="{ 'is-image-ripple': coverImageRipple && coverRippleStrength > 0 }" :style="coverImageRippleStyle">
+                  <img class="cover-image cover-image-blur" x-show="coverPreviewSrc && coverImageRipple && coverRippleStrength > 0" :src="coverPreviewSrc" alt="" aria-hidden="true" />
+                  <img class="cover-image cover-image-clear" x-show="coverPreviewSrc" :src="coverPreviewSrc" alt="封面图预览" />
                   <div class="cover-empty" x-show="!coverPreviewSrc">上传或生成封面图</div>
-                  <div class="cover-text" x-show="coverText.trim()" :style="coverTextStyle" x-text="coverText"></div>
+                  <div class="cover-text" x-show="coverText.trim()" :style="coverTextStyle" @pointerdown="startCoverTextDrag($event)" x-text="coverText"></div>
                 </div>
               </div>
             </div>
@@ -1520,8 +1644,21 @@
       ];
 
       function studioApp() {
+        const incomingBackground = (() => {
+          const params = new URLSearchParams(window.location.search);
+          if (!params.get("background")) return null;
+          const payload = {
+            dataUrl: "",
+            url: params.get("backgroundUrl") || "",
+            path: params.get("backgroundPath") || "",
+            name: params.get("backgroundName") || "dao-background.png",
+            provider: params.get("backgroundProvider") || "api",
+          };
+          return payload.url || payload.path ? payload : null;
+        })();
         return {
           ready: false,
+          incomingBackground,
           textMode: "timeline",
           provider: "volcengine",
           backgroundSource: "api",
@@ -1573,6 +1710,11 @@
           coverDuration: 2,
           coverFontKey: "songti",
           coverTextColor: "#F5F1E7",
+          coverFontSize: 64,
+          coverTextX: 50,
+          coverTextY: 42,
+          coverImageRipple: true,
+          coverRippleStrength: 55,
           activeIndex: 0,
           startedAt: Date.now(),
           running: false,
@@ -1581,6 +1723,9 @@
           statusLabel: "Ready",
           statusText: "等待生成",
           runNote: "会优先连接本地生成服务，并在生成完成后返回视频与封面。",
+          runProgress: 0,
+          resultVideoUrl: "",
+          resultCoverUrl: "",
           toastText: "已处理",
           toastVisible: false,
           toastTimer: 0,
@@ -1598,6 +1743,7 @@
             this.previewTimer = window.setInterval(() => this.tickPreview(), 260);
             this.$nextTick(() => {
               this.ready = true;
+              this.saveSettings();
               this.refreshIcons();
             });
           },
@@ -1642,7 +1788,20 @@
           },
 
           get coverTextStyle() {
-            return `color: ${this.coverTextColor}; font-family: ${this.coverFont.family};`;
+            const fontScale = Math.max(2.5, Math.min(18, (Number(this.coverFontSize) || 64) / 720 * 100));
+            return [
+              `color: ${this.coverTextColor}`,
+              `font-family: ${this.coverFont.family}`,
+              `left: ${this.clampPercent(this.coverTextX)}%`,
+              `top: ${this.clampPercent(this.coverTextY)}%`,
+              `font-size: clamp(12px, ${fontScale}cqw, 78px)`,
+            ].join("; ");
+          },
+
+          get coverImageRippleStyle() {
+            const strength = this.coverImageRipple ? Math.max(0, Math.min(100, Number(this.coverRippleStrength) || 0)) : 0;
+            const blur = 6 + strength * 0.12;
+            return `--cover-image-blur: ${blur.toFixed(1)}px`;
           },
 
           get previewTransitionClass() {
@@ -1711,7 +1870,7 @@
           },
 
           get previewBackgroundSrc() {
-            return this.backgroundUrl || this.backgroundDataUrl || "assets/preview-bg.jpg";
+            return this.backgroundUrl || this.backgroundDataUrl || this.pathToLocalUrl(this.backgroundPath) || "assets/preview-bg.jpg";
           },
 
           get coverPreviewSrc() {
@@ -1724,7 +1883,7 @@
           },
 
           get downloadBackgroundHref() {
-            return this.backgroundUrl || this.backgroundDataUrl || "#";
+            return this.backgroundUrl || this.backgroundDataUrl || this.pathToLocalUrl(this.backgroundPath) || "#";
           },
 
           get downloadBackgroundName() {
@@ -1733,6 +1892,15 @@
 
           fontOption(key) {
             return FONT_OPTIONS.find((font) => font.key === key) || FONT_OPTIONS[0];
+          },
+
+          pathToLocalUrl(path) {
+            const normalized = String(path || "").replace(/\\/g, "/");
+            for (const marker of ["/.runtime/", "/output/", "/cache/", "/assets/"]) {
+              const index = normalized.lastIndexOf(marker);
+              if (index !== -1) return normalized.slice(index);
+            }
+            return "";
           },
 
           ratioPair(value, customW = 9, customH = 16) {
@@ -1785,6 +1953,41 @@
             if (!Number.isFinite(number)) return "0";
             const safeNumber = Math.max(0, Math.min(1200, number));
             return Number.isInteger(safeNumber) ? String(safeNumber) : safeNumber.toFixed(1);
+          },
+
+          clampPercent(value) {
+            const number = Number(value);
+            if (!Number.isFinite(number)) return 50;
+            return Math.max(0, Math.min(100, number));
+          },
+
+          resetCoverTextLayout() {
+            this.coverTextX = 50;
+            this.coverTextY = 42;
+            this.coverFontSize = 64;
+            this.saveSettings();
+          },
+
+          startCoverTextDrag(event) {
+            const preview = event.currentTarget.closest(".cover-preview");
+            if (!preview) return;
+            event.preventDefault();
+            event.currentTarget.setPointerCapture?.(event.pointerId);
+            const update = (pointerEvent) => {
+              const rect = preview.getBoundingClientRect();
+              this.coverTextX = this.clampPercent(((pointerEvent.clientX - rect.left) / rect.width) * 100);
+              this.coverTextY = this.clampPercent(((pointerEvent.clientY - rect.top) / rect.height) * 100);
+            };
+            const stop = () => {
+              window.removeEventListener("pointermove", update);
+              window.removeEventListener("pointerup", stop);
+              window.removeEventListener("pointercancel", stop);
+              this.saveSettings();
+            };
+            update(event);
+            window.addEventListener("pointermove", update);
+            window.addEventListener("pointerup", stop, { once: true });
+            window.addEventListener("pointercancel", stop, { once: true });
           },
 
           segmentTimeLabel(index) {
@@ -1964,6 +2167,11 @@
               coverText: this.coverText,
               coverTextColor: this.coverTextColor,
               coverFontPath: this.coverFont.path,
+              coverFontSize: this.coverFontSize,
+              coverTextX: this.coverTextX,
+              coverTextY: this.coverTextY,
+              coverImageRipple: this.coverImageRipple,
+              coverRippleStrength: this.coverRippleStrength,
               coverDuration: this.coverDuration,
               coverSize: this.currentImageSize("cover"),
               motionEnabled: this.motionEnabled,
@@ -1973,6 +2181,9 @@
 
           async runGenerate() {
             this.running = true;
+            this.runProgress = 0;
+            this.resultVideoUrl = "";
+            this.resultCoverUrl = "";
             this.statusLabel = "Running";
             this.statusText = "正在准备生成任务";
             this.runNote = "正在尝试连接本地生成服务...";
@@ -1987,16 +2198,11 @@
                 const detail = result.error || result.stderr || `HTTP ${response.status}`;
                 throw new Error(String(detail).slice(0, 260));
               }
-              this.statusLabel = "Done";
-              this.statusText = "视频已生成";
-              const coverState = result.coverEmbedded
-                ? ` · 封面已拼接到视频开头（${this.formatSeconds(this.coverDuration)} 秒）`
-                : result.coverOutputUrl
-                  ? " · 封面已单独导出"
-                  : "";
-              const coverLink = result.coverOutputUrl ? ` · <a href="${result.coverOutputUrl}" target="_blank" rel="noreferrer">打开封面</a>` : "";
-              this.runNote = `生成完成：<a href="${result.outputUrl}" target="_blank" rel="noreferrer">打开视频</a>${coverState}${coverLink}`;
-              this.showToast("视频已生成");
+              if (result.jobId && !result.outputUrl) {
+                await this.watchGenerateJob(result.jobId);
+              } else {
+                this.applyGenerateResult(result);
+              }
             } catch (error) {
               if (error instanceof TypeError) {
                 this.statusLabel = "Offline";
@@ -2011,6 +2217,51 @@
             } finally {
               this.running = false;
             }
+          },
+
+          sleep(ms) {
+            return new Promise((resolve) => window.setTimeout(resolve, ms));
+          },
+
+          async watchGenerateJob(jobId) {
+            while (true) {
+              const response = await fetch(`/generate-status?job=${encodeURIComponent(jobId)}&t=${Date.now()}`, { cache: "no-store" });
+              const status = await response.json();
+              if (!response.ok || !status.ok) {
+                throw new Error(status.error || `HTTP ${response.status}`);
+              }
+              this.runProgress = Math.max(this.runProgress, Math.max(0, Math.min(100, Number(status.progress) || 0)));
+              this.statusText = status.stage || "正在生成";
+              this.runNote = `${status.stage || "正在生成"} · ${Math.round(this.runProgress)}%`;
+              if (status.status === "done") {
+                this.applyGenerateResult(status.result || {});
+                return;
+              }
+              if (status.status === "error") {
+                throw new Error(status.error || status.stage || "生成失败");
+              }
+              await this.sleep(1000);
+            }
+          },
+
+          applyGenerateResult(result) {
+            const videoUrl = result.outputUrl || this.pathToLocalUrl(result.output) || "";
+            const coverUrl = result.coverOutputUrl || this.pathToLocalUrl(result.coverOutput) || "";
+            if (!videoUrl) {
+              throw new Error("生成完成但没有返回视频地址");
+            }
+            this.runProgress = 100;
+            this.resultVideoUrl = videoUrl;
+            this.resultCoverUrl = coverUrl;
+            this.statusLabel = "Done";
+            this.statusText = "视频已生成";
+            const coverState = result.coverEmbedded
+              ? `，封面已拼接到视频开头（${this.formatSeconds(this.coverDuration)} 秒）`
+              : coverUrl
+                ? "，封面已单独导出"
+                : "";
+            this.runNote = `生成完成，可以打开视频${coverState}`;
+            this.showToast("视频已生成");
           },
 
           async generateBackground() {
@@ -2082,6 +2333,10 @@
             this.backgroundName = name || "dao-background.png";
             this.backgroundProvider = provider;
             this.backgroundSource = provider === "api" ? "api" : "local";
+            this.$nextTick(() => {
+              const preview = document.querySelector(".preview-bg");
+              if (preview) preview.src = this.previewBackgroundSrc;
+            });
             this.saveSettings();
           },
 
@@ -2218,16 +2473,23 @@
               ctx.fillStyle = gradient;
               ctx.fillRect(0, 0, canvas.width, canvas.height);
               if (this.coverText.trim()) {
-                ctx.fillStyle = this.coverTextColor;
+                const fontSize = Math.max(18, Math.round((Number(this.coverFontSize) || 64) * (canvas.width / 720)));
+                const textX = canvas.width * (this.clampPercent(this.coverTextX) / 100);
+                const textY = canvas.height * (this.clampPercent(this.coverTextY) / 100);
+                const maxWidth = canvas.width * 0.86;
+                const lines = this.autoSplitText(this.coverText).slice(0, 5);
+                const lineHeight = Math.max(fontSize * 1.14, 26);
+                const startY = textY - ((lines.length - 1) * lineHeight) / 2;
                 ctx.textAlign = "center";
                 ctx.textBaseline = "middle";
-                ctx.font = `700 ${Math.max(36, Math.round(canvas.width * 0.088))}px ${this.coverFont.family}`;
-                ctx.shadowColor = "rgba(0,0,0,0.7)";
-                ctx.shadowBlur = 16;
-                const lines = this.autoSplitText(this.coverText).slice(0, 4);
-                const lineHeight = Math.max(46, Math.round(canvas.width * 0.13));
-                const startY = canvas.height * 0.42 - ((lines.length - 1) * lineHeight) / 2;
-                lines.forEach((line, index) => ctx.fillText(line, canvas.width / 2, startY + index * lineHeight, canvas.width * 0.78));
+                ctx.font = `800 ${fontSize}px ${this.coverFont.family}`;
+                ctx.shadowColor = "transparent";
+                ctx.shadowBlur = 0;
+                lines.forEach((line, index) => {
+                  const y = startY + index * lineHeight;
+                  ctx.fillStyle = this.coverTextColor;
+                  ctx.fillText(line, textX, y, maxWidth);
+                });
               }
               const anchor = document.createElement("a");
               anchor.href = canvas.toDataURL("image/png");
@@ -2262,6 +2524,11 @@
               backgroundPath: this.backgroundPath,
               coverName: this.coverName,
               coverText: this.coverText,
+              coverFontSize: this.coverFontSize,
+              coverTextX: this.coverTextX,
+              coverTextY: this.coverTextY,
+              coverImageRipple: this.coverImageRipple,
+              coverRippleStrength: this.coverRippleStrength,
             };
             const blob = new Blob([JSON.stringify(payload, null, 2)], { type: "application/json" });
             const url = URL.createObjectURL(blob);
@@ -2298,6 +2565,11 @@
             this.coverDuration = 2;
             this.coverFontKey = "songti";
             this.coverTextColor = "#F5F1E7";
+            this.coverFontSize = 64;
+            this.coverTextX = 50;
+            this.coverTextY = 42;
+            this.coverImageRipple = true;
+            this.coverRippleStrength = 55;
             this.motionEnabled = true;
             this.particlesEnabled = true;
             this.clearBackground();
@@ -2374,6 +2646,11 @@
               coverDuration: this.coverDuration,
               coverFontKey: this.coverFontKey,
               coverTextColor: this.coverTextColor,
+              coverFontSize: this.coverFontSize,
+              coverTextX: this.coverTextX,
+              coverTextY: this.coverTextY,
+              coverImageRipple: this.coverImageRipple,
+              coverRippleStrength: this.coverRippleStrength,
               cover: {
                 dataUrl: includeInlineBackground ? this.coverDataUrl : "",
                 url: this.coverUrl,
@@ -2439,6 +2716,11 @@
                 coverDuration: this.cleanSeconds(saved.coverDuration ?? this.coverDuration),
                 coverFontKey: saved.coverFontKey ?? this.coverFontKey,
                 coverTextColor: saved.coverTextColor ?? this.coverTextColor,
+                coverFontSize: Math.max(18, Math.min(96, Number(saved.coverFontSize ?? this.coverFontSize) || 64)),
+                coverTextX: this.clampPercent(saved.coverTextX ?? this.coverTextX),
+                coverTextY: this.clampPercent(saved.coverTextY ?? this.coverTextY),
+                coverImageRipple: saved.coverImageRipple ?? saved.coverTextRipple ?? this.coverImageRipple,
+                coverRippleStrength: Math.max(0, Math.min(100, Number(saved.coverRippleStrength ?? this.coverRippleStrength) || 0)),
               });
               if (Array.isArray(saved.segments) && saved.segments.length) {
                 this.segments = saved.segments.map((segment, index) => ({
@@ -2447,7 +2729,7 @@
                   seconds: this.cleanSeconds(segment.seconds || 2),
                 }));
               }
-              if (saved.background && (saved.background.dataUrl || saved.background.url || saved.background.path)) {
+              if (!this.incomingBackground && saved.background && (saved.background.dataUrl || saved.background.url || saved.background.path)) {
                 this.applyBackground({
                   dataUrl: saved.background.dataUrl || "",
                   url: saved.background.url || "",
@@ -2470,7 +2752,20 @@
             }
           },
 
+          transferredBackgroundFromSearch() {
+            return this.incomingBackground;
+          },
+
           applyTransferredBackground() {
+            const queryPayload = this.transferredBackgroundFromSearch();
+            if (queryPayload) {
+              this.applyBackground(queryPayload);
+              this.statusLabel = "Loaded";
+              this.statusText = "已从背景页覆盖当前背景图";
+              localStorage.removeItem(TRANSFER_BACKGROUND_KEY);
+              window.history.replaceState({}, "", `${window.location.pathname}${window.location.hash || ""}`);
+              return;
+            }
             try {
               const raw = localStorage.getItem(TRANSFER_BACKGROUND_KEY);
               if (!raw) return;
