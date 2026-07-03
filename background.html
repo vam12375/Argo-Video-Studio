@@ -463,6 +463,141 @@
         font-weight: 800;
       }
 
+      .gallery-panel {
+        margin-top: 16px;
+      }
+
+      .gallery-toolbar,
+      .gallery-actions {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        flex-wrap: wrap;
+      }
+
+      .gallery-toolbar {
+        justify-content: space-between;
+      }
+
+      .gallery-tabs {
+        display: flex;
+        gap: 8px;
+        flex-wrap: wrap;
+      }
+
+      .gallery-tab {
+        min-height: 34px;
+        padding: 0 11px;
+        border-radius: 8px;
+        color: var(--muted);
+        background: rgba(234, 226, 211, 0.045);
+        border: 1px solid var(--line);
+        font-weight: 700;
+      }
+
+      .gallery-tab.is-active {
+        color: #171411;
+        background: #e4d2b2;
+        border-color: #e4d2b2;
+      }
+
+      .gallery-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+        gap: 12px;
+      }
+
+      .media-card {
+        position: relative;
+        min-width: 0;
+        border: 1px solid var(--line);
+        border-radius: 8px;
+        background: rgba(234, 226, 211, 0.04);
+        overflow: hidden;
+      }
+
+      .media-card.is-selected {
+        border-color: #e4d2b2;
+        box-shadow: 0 0 0 2px rgba(228, 210, 178, 0.22);
+      }
+
+      .media-check {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        z-index: 2;
+        width: 18px;
+        height: 18px;
+        accent-color: #e4d2b2;
+      }
+
+      .media-thumb {
+        width: 100%;
+        aspect-ratio: 9 / 12;
+        padding: 0;
+        display: block;
+        background: #111;
+        border: 0;
+      }
+
+      .media-thumb img,
+      .media-thumb video {
+        width: 100%;
+        height: 100%;
+        display: block;
+        object-fit: cover;
+      }
+
+      .media-type {
+        position: absolute;
+        top: 8px;
+        right: 8px;
+        z-index: 2;
+        min-height: 22px;
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 0 7px;
+        border-radius: 6px;
+        color: #171411;
+        background: rgba(228, 210, 178, 0.92);
+        font-size: 11px;
+        font-weight: 800;
+      }
+
+      .media-info {
+        display: grid;
+        gap: 4px;
+        padding: 10px;
+      }
+
+      .media-name {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+        font-size: 12px;
+        font-weight: 700;
+      }
+
+      .media-meta {
+        color: var(--subtle);
+        font-size: 11px;
+        line-height: 1.4;
+      }
+
+      .gallery-empty {
+        min-height: 150px;
+        display: grid;
+        place-items: center;
+        color: var(--muted);
+        border: 1px dashed var(--line-strong);
+        border-radius: 8px;
+        background: rgba(234, 226, 211, 0.025);
+        text-align: center;
+        padding: 24px;
+      }
+
       .render-status {
         min-height: 66px;
         display: flex;
@@ -566,8 +701,6 @@
         <nav class="nav-list" aria-label="工作区导航">
           <a class="nav-item" href="index.html"><i data-lucide="sparkles" aria-hidden="true"></i><span>创作台</span></a>
           <a class="nav-item is-active" href="background.html"><i data-lucide="image" aria-hidden="true"></i><span>背景生图</span></a>
-          <a class="nav-item" href="index.html#text"><i data-lucide="subtitles" aria-hidden="true"></i><span>文字模板</span></a>
-          <a class="nav-item" href="index.html#export"><i data-lucide="badge-check" aria-hidden="true"></i><span>导出检查</span></a>
         </nav>
 
         <div class="side-section">
@@ -612,7 +745,7 @@
                   <option value="3" selected>3 张</option>
                   <option value="4">4 张</option>
                 </select>
-                <div class="hint">将连续调用火山引擎生成候选图。</div>
+                <div class="hint">将并行调用火山引擎生成候选图。</div>
               </div>
             </div>
           </div>
@@ -676,6 +809,44 @@
             </div>
           </div>
         </section>
+
+        <section class="panel gallery-panel" aria-label="图库">
+          <div class="panel-head gallery-toolbar">
+            <div>
+              <h2 class="panel-title">图库</h2>
+              <div class="hint" id="galleryStatus">正在读取本地生成文件</div>
+            </div>
+            <div class="gallery-actions">
+              <button class="button ghost" type="button" id="refreshGallery">
+                <i data-lucide="refresh-cw" aria-hidden="true"></i>
+                刷新
+              </button>
+              <button class="button ghost" type="button" id="selectVisibleMedia">
+                <i data-lucide="check-square" aria-hidden="true"></i>
+                全选当前
+              </button>
+              <button class="button ghost" type="button" id="downloadSelectedMedia" disabled>
+                <i data-lucide="download" aria-hidden="true"></i>
+                下载选中
+              </button>
+              <button class="button ghost" type="button" id="deleteSelectedMedia" disabled>
+                <i data-lucide="trash-2" aria-hidden="true"></i>
+                删除选中
+              </button>
+            </div>
+          </div>
+          <div class="panel-body">
+            <div class="gallery-toolbar">
+              <div class="gallery-tabs" role="tablist" aria-label="图库筛选">
+                <button class="gallery-tab is-active" type="button" data-gallery-filter="all">全部</button>
+                <button class="gallery-tab" type="button" data-gallery-filter="image">图片</button>
+                <button class="gallery-tab" type="button" data-gallery-filter="video">视频</button>
+              </div>
+              <div class="counter" id="gallerySelectedText">未选择</div>
+            </div>
+            <div class="gallery-grid" id="galleryGrid" aria-label="生成媒体列表"></div>
+          </div>
+        </section>
       </main>
 
       <aside class="inspector">
@@ -718,6 +889,10 @@
         imageUrl: "",
         imagePath: "",
         ratio: "9:16",
+        galleryItems: [],
+        selectedMediaPaths: new Set(),
+        galleryFilter: "all",
+        galleryActivePath: "",
       };
       const SETTINGS_KEY = "daoVideoStudioSettings";
       const TRANSFER_BACKGROUND_KEY = "daoVideoBackground";
@@ -733,6 +908,43 @@
       function setStatus(label, text) {
         $("#statusLabel").textContent = label;
         $("#statusText").textContent = text;
+      }
+
+      function setGalleryStatus(text) {
+        $("#galleryStatus").textContent = text;
+      }
+
+      function mediaTransferImage(item) {
+        if (!item || item.kind !== "image") return null;
+        return {
+          dataUrl: item.url || "",
+          url: item.url || "",
+          path: item.path || "",
+          name: item.name || "dao-background.png",
+        };
+      }
+
+      function filteredGalleryItems() {
+        if (state.galleryFilter === "all") return state.galleryItems;
+        return state.galleryItems.filter((item) => item.kind === state.galleryFilter);
+      }
+
+      function selectedMediaItems() {
+        return state.galleryItems.filter((item) => state.selectedMediaPaths.has(item.path));
+      }
+
+      function selectedGalleryImage() {
+        const active = state.galleryItems.find((item) => item.path === state.galleryActivePath && item.kind === "image");
+        if (active) return mediaTransferImage(active);
+        const selected = selectedMediaItems().find((item) => item.kind === "image");
+        return mediaTransferImage(selected);
+      }
+
+      function updateGalleryActions() {
+        const selectedCount = state.selectedMediaPaths.size;
+        $("#gallerySelectedText").textContent = selectedCount ? `已选择 ${selectedCount} 项` : "未选择";
+        $("#downloadSelectedMedia").disabled = selectedCount === 0;
+        $("#deleteSelectedMedia").disabled = selectedCount === 0;
       }
 
       function readSettings() {
@@ -814,6 +1026,191 @@
         window.lucide?.createIcons({ attrs: { width: 18, height: 18, "stroke-width": 1.8 } });
       }
 
+      function renderGallery() {
+        const grid = $("#galleryGrid");
+        const items = filteredGalleryItems();
+        grid.innerHTML = "";
+        document.querySelectorAll("[data-gallery-filter]").forEach((button) => {
+          button.classList.toggle("is-active", button.dataset.galleryFilter === state.galleryFilter);
+        });
+        if (!items.length) {
+          const empty = document.createElement("div");
+          empty.className = "gallery-empty";
+          empty.textContent = "还没有生成媒体。生成背景或视频后会出现在这里。";
+          grid.appendChild(empty);
+          updateGalleryActions();
+          window.lucide?.createIcons({ attrs: { width: 18, height: 18, "stroke-width": 1.8 } });
+          return;
+        }
+
+        items.forEach((item) => {
+          const card = document.createElement("article");
+          card.className = `media-card${state.selectedMediaPaths.has(item.path) ? " is-selected" : ""}`;
+
+          const checkbox = document.createElement("input");
+          checkbox.className = "media-check";
+          checkbox.type = "checkbox";
+          checkbox.checked = state.selectedMediaPaths.has(item.path);
+          checkbox.setAttribute("aria-label", `选择 ${item.name}`);
+          checkbox.addEventListener("change", () => {
+            if (checkbox.checked) {
+              state.selectedMediaPaths.add(item.path);
+            } else {
+              state.selectedMediaPaths.delete(item.path);
+            }
+            renderGallery();
+          });
+
+          const thumb = document.createElement("button");
+          thumb.className = "media-thumb";
+          thumb.type = "button";
+          thumb.setAttribute("aria-label", item.kind === "image" ? `预览 ${item.name}` : `打开 ${item.name}`);
+          if (item.kind === "image") {
+            const image = document.createElement("img");
+            image.src = item.url;
+            image.alt = item.name;
+            thumb.appendChild(image);
+            thumb.addEventListener("click", () => {
+              state.galleryActivePath = item.path;
+              setPreview(item.url, item.name, { url: item.url, path: item.path });
+              setStatus("Selected", `已从图库选择 ${item.name}`);
+            });
+          } else {
+            const video = document.createElement("video");
+            video.src = item.url;
+            video.muted = true;
+            video.playsInline = true;
+            video.preload = "metadata";
+            thumb.appendChild(video);
+            thumb.addEventListener("click", () => {
+              window.open(item.url, "_blank", "noreferrer");
+            });
+          }
+
+          const type = document.createElement("span");
+          type.className = "media-type";
+          type.textContent = item.kind === "image" ? "图片" : "视频";
+
+          const info = document.createElement("div");
+          info.className = "media-info";
+          const name = document.createElement("div");
+          name.className = "media-name";
+          name.title = item.name;
+          name.textContent = item.name;
+          const meta = document.createElement("div");
+          meta.className = "media-meta";
+          meta.textContent = [item.dimensions, item.sizeLabel, item.modifiedLabel].filter(Boolean).join(" · ");
+          info.append(name, meta);
+
+          card.append(checkbox, thumb, type, info);
+          grid.appendChild(card);
+        });
+        updateGalleryActions();
+        window.lucide?.createIcons({ attrs: { width: 18, height: 18, "stroke-width": 1.8 } });
+      }
+
+      async function loadGallery(options = {}) {
+        if (!options.silent) setGalleryStatus("正在读取本地生成文件");
+        try {
+          const response = await fetch("/media-library?kind=all");
+          const result = await response.json();
+          if (!response.ok || !result.ok) {
+            throw new Error(result.error || `HTTP ${response.status}`);
+          }
+          state.galleryItems = Array.isArray(result.items) ? result.items : [];
+          const available = new Set(state.galleryItems.map((item) => item.path));
+          state.selectedMediaPaths.forEach((path) => {
+            if (!available.has(path)) state.selectedMediaPaths.delete(path);
+          });
+          if (state.galleryActivePath && !available.has(state.galleryActivePath)) {
+            state.galleryActivePath = "";
+          }
+          renderGallery();
+          setGalleryStatus(`${state.galleryItems.length} 个本地生成文件`);
+        } catch (error) {
+          setGalleryStatus(error.message || "图库读取失败");
+          renderGallery();
+        }
+      }
+
+      function setGalleryFilter(filter) {
+        state.galleryFilter = filter;
+        loadGallery();
+      }
+
+      function toggleVisibleMediaSelection() {
+        const items = filteredGalleryItems();
+        if (!items.length) return;
+        const allSelected = items.every((item) => state.selectedMediaPaths.has(item.path));
+        items.forEach((item) => {
+          if (allSelected) {
+            state.selectedMediaPaths.delete(item.path);
+          } else {
+            state.selectedMediaPaths.add(item.path);
+          }
+        });
+        renderGallery();
+      }
+
+      async function downloadSelectedMedia() {
+        const items = selectedMediaItems();
+        if (!items.length) {
+          showToast("请先选择媒体");
+          return;
+        }
+        try {
+          const response = await fetch("/media-library/download", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ paths: items.map((item) => item.path) }),
+          });
+          if (!response.ok) {
+            const result = await response.json().catch(() => ({}));
+            throw new Error(result.error || `HTTP ${response.status}`);
+          }
+          const blob = await response.blob();
+          const url = URL.createObjectURL(blob);
+          const anchor = document.createElement("a");
+          anchor.href = url;
+          anchor.download = `argo-media-${Date.now()}.zip`;
+          anchor.click();
+          URL.revokeObjectURL(url);
+          showToast(`已打包 ${items.length} 个文件`);
+        } catch (error) {
+          showToast(error.message || "下载失败");
+        }
+      }
+
+      async function deleteSelectedMedia() {
+        const items = selectedMediaItems();
+        if (!items.length) {
+          showToast("请先选择媒体");
+          return;
+        }
+        if (!window.confirm(`删除选中的 ${items.length} 个本地生成文件？`)) {
+          return;
+        }
+        try {
+          const response = await fetch("/media-library/delete", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ paths: items.map((item) => item.path) }),
+          });
+          const result = await response.json();
+          if (!response.ok || !result.ok) {
+            throw new Error((result.errors || [result.error || "删除失败"]).join("；"));
+          }
+          state.selectedMediaPaths.clear();
+          state.galleryItems = Array.isArray(result.items) ? result.items : [];
+          renderGallery();
+          setGalleryStatus(`${state.galleryItems.length} 个本地生成文件`);
+          showToast(`已删除 ${result.deleted?.length || items.length} 个文件`);
+        } catch (error) {
+          showToast(error.message || "删除失败");
+          loadGallery({ silent: true });
+        }
+      }
+
       function selectCandidate(index) {
         const image = state.images[index];
         if (!image) return;
@@ -825,7 +1222,11 @@
 
       function appendCandidate(image) {
         state.images.push(image);
-        selectCandidate(state.images.length - 1);
+        if (state.selectedIndex === -1) {
+          selectCandidate(state.images.length - 1);
+          return;
+        }
+        renderCandidates();
       }
 
       function clearCandidates() {
@@ -842,6 +1243,30 @@
         setStatus("Ready", "等待调用火山引擎");
       }
 
+      async function requestBackground(index, batchId, prompt, apiKey, size) {
+        const response = await fetch("/generate-background", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            id: `background_page_${batchId}_${index + 1}`,
+            prompt,
+            arkApiKey: apiKey,
+            size,
+          }),
+        });
+        const result = await response.json();
+        if (!response.ok || !result.ok) {
+          throw new Error(result.error || `HTTP ${response.status}`);
+        }
+        return {
+          dataUrl: result.imageDataUrl,
+          url: result.outputUrl || "",
+          path: result.output || "",
+          name: `volcengine-background-${String(index + 1).padStart(2, "0")}.png`,
+          size: result.size || size,
+        };
+      }
+
       async function generateBackground() {
         const prompt = $("#promptInput").value.trim();
         if (!prompt) {
@@ -851,36 +1276,37 @@
         }
 
         const count = Math.max(1, Math.min(4, Number($("#imageCount").value) || 1));
+        const apiKey = $("#arkApiKey").value;
+        const size = sizeForRatio(state.ratio);
+        const batchId = Date.now();
+        let completed = 0;
         $("#generateButton").disabled = true;
         clearCandidates();
-        setStatus("Generating", `正在调用火山引擎生成 ${count} 张`);
+        setStatus("Generating", `正在并行调用火山引擎生成 ${count} 张`);
         try {
-          for (let index = 0; index < count; index += 1) {
-            setStatus("Generating", `正在生成第 ${index + 1} / ${count} 张`);
-            const response = await fetch("/generate-background", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                id: `background_page_${Date.now()}_${index + 1}`,
-                prompt,
-                arkApiKey: $("#arkApiKey").value,
-                size: sizeForRatio(state.ratio),
-              }),
-            });
-            const result = await response.json();
-            if (!response.ok || !result.ok) {
-              throw new Error(result.error || `HTTP ${response.status}`);
-            }
-            appendCandidate({
-              dataUrl: result.imageDataUrl,
-              url: result.outputUrl || "",
-              path: result.output || "",
-              name: `volcengine-background-${String(index + 1).padStart(2, "0")}.png`,
-            });
-            $("#sizeHint").textContent = `实际 ${result.size || sizeForRatio(state.ratio)}`;
+          const tasks = Array.from({ length: count }, (_, index) =>
+            requestBackground(index, batchId, prompt, apiKey, size).then((image) => {
+              completed += 1;
+              appendCandidate(image);
+              $("#sizeHint").textContent = `实际 ${image.size}`;
+              setStatus("Generating", `已完成 ${completed} / ${count} 张`);
+              return image;
+            })
+          );
+          const results = await Promise.allSettled(tasks);
+          const failed = results.filter((result) => result.status === "rejected");
+          if (failed.length === count) {
+            throw new Error(failed[0]?.reason?.message || "生成失败");
+          }
+          if (failed.length) {
+            setStatus("Partial", `已生成 ${count - failed.length} / ${count} 张，当前选择第 ${state.selectedIndex + 1} 张`);
+            showToast(`已生成 ${count - failed.length} 张，${failed.length} 张失败`);
+            loadGallery({ silent: true });
+            return;
           }
           setStatus("Done", `已生成 ${count} 张，当前选择第 ${state.selectedIndex + 1} 张`);
           showToast(`已生成 ${count} 张背景`);
+          loadGallery({ silent: true });
         } catch (error) {
           setStatus("Failed", error.message || "生成失败");
           showToast("生成失败");
@@ -889,22 +1315,58 @@
         }
       }
 
+      function writeTransferPayload(payload) {
+        try {
+          localStorage.setItem(TRANSFER_BACKGROUND_KEY, JSON.stringify(payload));
+          return true;
+        } catch {
+          if (payload.dataUrl && (payload.url || payload.path)) {
+            try {
+              localStorage.setItem(TRANSFER_BACKGROUND_KEY, JSON.stringify({ ...payload, dataUrl: "" }));
+              return true;
+            } catch {
+              return false;
+            }
+          }
+          return false;
+        }
+      }
+
+      function studioTransferUrl(image) {
+        const params = new URLSearchParams();
+        params.set("background", "1");
+        params.set("backgroundProvider", "api");
+        params.set("backgroundName", image.name || "dao-background.png");
+        if (image.url) params.set("backgroundUrl", image.url);
+        if (image.path) params.set("backgroundPath", image.path);
+        return `index.html?${params.toString()}`;
+      }
+
       function useInVideo() {
-        const image = selectedImage();
+        const image = selectedImage() || selectedGalleryImage();
         if (!image) {
           showToast("还没有可用背景图");
           return;
         }
-        localStorage.setItem(
-          TRANSFER_BACKGROUND_KEY,
-          JSON.stringify({
-            dataUrl: image.dataUrl,
-            url: image.url || "",
-            path: image.path || "",
-            name: image.name || "dao-background.png",
-            provider: "api",
-          })
-        );
+        if (image.url || image.path) {
+          showToast("已发送到创作台");
+          window.setTimeout(() => {
+            window.location.href = studioTransferUrl(image);
+          }, 180);
+          return;
+        }
+        const payload = {
+          dataUrl: image.path || image.url ? "" : image.dataUrl,
+          url: image.url || "",
+          path: image.path || "",
+          name: image.name || "dao-background.png",
+          provider: "api",
+        };
+        if (!writeTransferPayload(payload)) {
+          showToast("浏览器存储空间不足，无法发送到创作台");
+          setStatus("Storage", "无法写入背景传递数据");
+          return;
+        }
         showToast("已发送到创作台");
         window.setTimeout(() => {
           window.location.href = "index.html";
@@ -918,6 +1380,13 @@
       $("#customRatioH").addEventListener("input", () => updateRatio("custom"));
 
       $("#clearCandidates").addEventListener("click", clearCandidates);
+      $("#refreshGallery").addEventListener("click", () => loadGallery());
+      $("#selectVisibleMedia").addEventListener("click", toggleVisibleMediaSelection);
+      $("#downloadSelectedMedia").addEventListener("click", downloadSelectedMedia);
+      $("#deleteSelectedMedia").addEventListener("click", deleteSelectedMedia);
+      document.querySelectorAll("[data-gallery-filter]").forEach((button) => {
+        button.addEventListener("click", () => setGalleryFilter(button.dataset.galleryFilter || "all"));
+      });
 
       $("#generateButton").addEventListener("click", generateBackground);
       $("#useInVideo").addEventListener("click", useInVideo);
@@ -940,6 +1409,7 @@
 
       updateRatio("9:16");
       setStatus("Ready", "等待调用火山引擎");
+      loadGallery();
       window.lucide?.createIcons({ attrs: { width: 18, height: 18, "stroke-width": 1.8 } });
     </script>
   </body>
