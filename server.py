@@ -1,19 +1,41 @@
 from __future__ import annotations
 
-import json
 import base64
+import json
+import math
 import os
 import re
+import shutil
 import subprocess
 import sys
+import threading
+import time
+import uuid
+import zipfile
 from io import BytesIO
 from http import HTTPStatus
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qs, urlparse
 
 import requests
-from PIL import Image, ImageColor, ImageDraw, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFilter
+
+# 共享核心：与 batch_video.py 复用同一份工具实现，避免双份维护漂移
+from argo_core import (
+    VOLCENGINE_DEFAULT_SIZE,
+    VOLCENGINE_ENDPOINT,
+    VOLCENGINE_MODEL,
+    cover_resize,
+    image_response_bytes,
+    load_font,
+    normalize_volcengine_size,
+    parse_image_size,
+    resolve_path,
+    safe_name,
+    wrap_text,
+)
 
 try:
     import imageio_ffmpeg
@@ -24,22 +46,16 @@ except ImportError:  # pragma: no cover - dependency guard, surfaced in response
 ROOT = Path(__file__).resolve().parent
 HOST = "127.0.0.1"
 PORT = 8787
-VOLCENGINE_MIN_PIXELS = 3_686_400
-VOLCENGINE_DEFAULT_SIZE = "1440x2560"
-VOLCENGINE_ENDPOINT = "https://ark.cn-beijing.volces.com/api/v3/images/generations"
-VOLCENGINE_MODEL = "doubao-seedream-5-0-260128"
-FONT_FALLBACKS = [
-    Path("C:/Windows/Fonts/STSONG.TTF"),
-    Path("C:/Windows/Fonts/msyh.ttc"),
-    Path("C:/Windows/Fonts/simhei.ttf"),
-    Path("C:/Windows/Fonts/simsun.ttc"),
-]
 
-
-def safe_name(value: str, fallback: str = "single") -> str:
-    value = re.sub(r"[\\/:*?\"<>|\s]+", "_", value.strip())
-    value = re.sub(r"_+", "_", value).strip("_")
-    return value[:80] or fallback
+# 生成任务登记表：jobId -> 状态/进度/结果；后台线程更新，GET /generate-status 查询
+JOBS: dict[str, dict[str, Any]] = {}
+JOBS_LOCK = threading.Lock()
+JOB_TIMEOUT_SECONDS = 900
+JOB_KEEP = 30
+PROGRESS_RE = re.compile(r"^\[progress\]\s*(\d+)\s*/\s*(\d+)\s*$")
+MEDIA_ROOTS = [ROOT / ".runtime", ROOT / "output", ROOT / "cache"]
+IMAGE_EXTENSIONS = {".png", ".jpg", ".jpeg", ".webp"}
+VIDEO_EXTENSIONS = {".mp4", ".mov", ".m4v", ".webm"}
 
 
 def as_text(value: Any, default: str = "") -> str:
@@ -57,58 +73,10 @@ def as_duration(value: Any, default: float = 6.0) -> str:
     return str(number).rstrip("0").rstrip(".")
 
 
-def parse_image_size(value: Any) -> tuple[int, int] | None:
-    match = re.fullmatch(r"\s*(\d+)\s*[xX]\s*(\d+)\s*", as_text(value))
-    if not match:
-        return None
-
-    width, height = int(match.group(1)), int(match.group(2))
-    if width <= 0 or height <= 0:
-        return None
-    return width, height
-
-
-def round_up_to_multiple(value: int, multiple: int = 8) -> int:
-    return ((value + multiple - 1) // multiple) * multiple
-
-
-def normalize_volcengine_size(value: Any) -> str:
-    size = as_text(value, VOLCENGINE_DEFAULT_SIZE)
-    parsed = parse_image_size(size)
-    if not parsed:
-        return size
-
-    width, height = parsed
-    if width * height >= VOLCENGINE_MIN_PIXELS:
-        return f"{width}x{height}"
-
-    scale = (VOLCENGINE_MIN_PIXELS / (width * height)) ** 0.5
-    width = round_up_to_multiple(int(width * scale + 0.999999))
-    height = round_up_to_multiple(int(height * scale + 0.999999))
-    return f"{width}x{height}"
-
-
 def image_response_to_data_url(data: dict[str, Any]) -> str:
-    first = data.get("data", [{}])[0] if isinstance(data.get("data"), list) and data.get("data") else {}
-    if not isinstance(first, dict):
-        raise RuntimeError(f"火山引擎生图返回格式异常：{data}")
-
-    encoded = first.get("b64_json") or first.get("image") or first.get("base64")
-    if encoded:
-        raw = as_text(encoded).split(",", 1)[-1]
-        return f"data:image/png;base64,{raw}"
-
-    image_url = first.get("url") or first.get("image_url")
-    if isinstance(image_url, dict):
-        image_url = image_url.get("url")
-    if image_url:
-        image = requests.get(as_text(image_url), timeout=60)
-        image.raise_for_status()
-        mime = image.headers.get("Content-Type", "image/png").split(";", 1)[0]
-        raw = base64.b64encode(image.content).decode("ascii")
-        return f"data:{mime};base64,{raw}"
-
-    raise RuntimeError(f"火山引擎生图返回里没有 b64_json/url：{data}")
+    # 复用共享解析逻辑，统一转为 data URL 供前端预览
+    content, mime = image_response_bytes(data, "火山引擎")
+    return f"data:{mime};base64,{base64.b64encode(content).decode('ascii')}"
 
 
 def save_data_url(data_url: str, prefix: str, output_id: str) -> str:
@@ -125,6 +93,106 @@ def save_data_url(data_url: str, prefix: str, output_id: str) -> str:
     return str(path)
 
 
+def media_kind(path: Path) -> str:
+    suffix = path.suffix.lower()
+    if suffix in IMAGE_EXTENSIONS:
+        return "image"
+    if suffix in VIDEO_EXTENSIONS:
+        return "video"
+    return ""
+
+
+def local_url(path: Path) -> str:
+    try:
+        return f"/{path.resolve().relative_to(ROOT.resolve()).as_posix()}"
+    except ValueError:
+        return ""
+
+
+def format_bytes(size: int) -> str:
+    units = ["B", "KB", "MB", "GB"]
+    value = float(max(0, size))
+    for unit in units:
+        if value < 1024 or unit == units[-1]:
+            return f"{value:.1f} {unit}" if unit != "B" else f"{int(value)} B"
+        value /= 1024
+    return f"{value:.1f} GB"
+
+
+def resolve_media_path(value: Any) -> Path | None:
+    raw = as_text(value).strip()
+    if not raw:
+        return None
+    if raw.startswith("/") and not re.match(r"^/[A-Za-z]:", raw):
+        candidate = ROOT / raw.lstrip("/")
+    else:
+        candidate = resolve_path(raw)
+    if not candidate:
+        return None
+    try:
+        path = candidate.resolve()
+    except OSError:
+        return None
+    for root in MEDIA_ROOTS:
+        try:
+            path.relative_to(root.resolve())
+            return path
+        except (OSError, ValueError):
+            continue
+    return None
+
+
+def media_item(path: Path) -> dict[str, Any] | None:
+    kind = media_kind(path)
+    if not kind:
+        return None
+    try:
+        stat = path.stat()
+    except OSError:
+        return None
+    if stat.st_size <= 0:
+        return None
+
+    width = 0
+    height = 0
+    if kind == "image":
+        try:
+            with Image.open(path) as image:
+                width, height = image.size
+        except Exception:
+            return None
+
+    return {
+        "kind": kind,
+        "name": path.name,
+        "path": str(path),
+        "url": local_url(path),
+        "size": stat.st_size,
+        "sizeLabel": format_bytes(stat.st_size),
+        "modified": stat.st_mtime,
+        "modifiedLabel": time.strftime("%Y-%m-%d %H:%M", time.localtime(stat.st_mtime)),
+        "dimensions": f"{width}x{height}" if width and height else "",
+    }
+
+
+def media_library(kind_filter: str = "all") -> list[dict[str, Any]]:
+    items: list[dict[str, Any]] = []
+    for root in MEDIA_ROOTS:
+        if not root.exists():
+            continue
+        for path in root.rglob("*"):
+            if not path.is_file():
+                continue
+            item = media_item(path)
+            if not item:
+                continue
+            if kind_filter in {"image", "video"} and item["kind"] != kind_filter:
+                continue
+            items.append(item)
+    items.sort(key=lambda item: item["modified"], reverse=True)
+    return items
+
+
 def runtime_config(
     provider: str,
     motion_enabled: Any = None,
@@ -132,6 +200,7 @@ def runtime_config(
     background_effect: Any = None,
     particle_style: Any = None,
     text_transition: Any = None,
+    tag: str = "runtime",
 ) -> Path:
     config_path = ROOT / "config.sample.json"
     provider = provider.strip().lower()
@@ -141,7 +210,9 @@ def runtime_config(
         "doubao": "volcengine",
     }
     normalized = provider_aliases.get(provider)
-    if not normalized and motion_enabled is None and particles_enabled is None:
+    overrides = (motion_enabled, particles_enabled, background_effect, particle_style, text_transition)
+    # 修复：此前只检查前两个开关，特效/切换参数会在无 provider 覆盖时被静默丢弃
+    if not normalized and all(item is None for item in overrides):
         return config_path
 
     data = json.loads(config_path.read_text(encoding="utf-8"))
@@ -161,21 +232,15 @@ def runtime_config(
         motion["text_transition"] = as_text(text_transition, "fade")
     runtime_dir = ROOT / ".runtime"
     runtime_dir.mkdir(exist_ok=True)
-    suffix = normalized or "runtime"
-    out = runtime_dir / f"config.{suffix}.json"
+    # 修复：文件名带任务标识，避免并发任务互相覆盖各自的运行时配置
+    out = runtime_dir / f"config.{safe_name(tag, 'runtime')}.json"
     out.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
     return out
 
 
 def save_background_data_url(payload: dict[str, Any], output_id: str) -> str:
-    data_url = as_text(payload.get("backgroundDataUrl")).strip()
-    if not data_url or not data_url.startswith("data:image/") or ";base64," not in data_url:
-        return ""
-
-    header, raw = data_url.split(";base64,", 1)
-    subtype = header.split("/", 1)[1].lower()
-    extension = "jpg" if subtype in {"jpeg", "jpg"} else "png" if subtype == "png" else "webp" if subtype == "webp" else "img"
-    return save_data_url(data_url, "background", output_id)
+    # save_data_url 内部会校验 data URL 格式并落盘，这里只负责取字段
+    return save_data_url(as_text(payload.get("backgroundDataUrl")).strip(), "background", output_id)
 
 
 def image_from_data_url(data_url: str) -> Image.Image | None:
@@ -183,42 +248,6 @@ def image_from_data_url(data_url: str) -> Image.Image | None:
         return None
     raw = data_url.split(";base64,", 1)[1]
     return Image.open(BytesIO(base64.b64decode(raw))).convert("RGB")
-
-
-def cover_resize(image: Image.Image, width: int, height: int) -> Image.Image:
-    image = image.convert("RGB")
-    scale = max(width / image.width, height / image.height)
-    new_size = (max(1, int(image.width * scale + 0.999)), max(1, int(image.height * scale + 0.999)))
-    resized = image.resize(new_size, Image.Resampling.LANCZOS)
-    left = (resized.width - width) // 2
-    top = (resized.height - height) // 2
-    return resized.crop((left, top, left + width, top + height))
-
-
-def load_font(path_value: str, size: int) -> ImageFont.FreeTypeFont:
-    requested = Path(path_value).expanduser() if path_value else None
-    candidates = [requested, *FONT_FALLBACKS]
-    for candidate in candidates:
-        if candidate and candidate.exists():
-            return ImageFont.truetype(str(candidate), size=size)
-    return ImageFont.load_default(size=size)
-
-
-def wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int) -> list[str]:
-    lines: list[str] = []
-    for raw in re.split(r"\n+", text.strip()):
-        current = ""
-        tokens = list(raw) if re.search(r"[\u4e00-\u9fff]", raw) else re.split(r"(\s+)", raw)
-        for token in tokens:
-            candidate = current + token
-            if not current or draw.textbbox((0, 0), candidate, font=font)[2] <= max_width:
-                current = candidate
-            else:
-                lines.append(current.strip())
-                current = token.strip()
-        if current.strip():
-            lines.append(current.strip())
-    return lines
 
 
 def source_image_from_payload(payload: dict[str, Any], prefix: str) -> Image.Image | None:
@@ -230,22 +259,66 @@ def source_image_from_payload(payload: dict[str, Any], prefix: str) -> Image.Ima
 
     path_value = as_text(payload.get(f"{prefix}Path")).strip()
     if path_value:
-        path = Path(path_value).expanduser()
-        if not path.is_absolute():
-            path = ROOT / path
-        if path.exists():
+        path = resolve_path(path_value)
+        if path and path.exists():
             return Image.open(path).convert("RGB")
     return None
 
 
-def compose_cover(payload: dict[str, Any], output_id: str) -> tuple[str, str]:
+def clamp_number(value: Any, default: float, minimum: float, maximum: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        number = default
+    return max(minimum, min(maximum, number))
+
+
+def as_bool(value: Any, default: bool = False) -> bool:
+    if isinstance(value, bool):
+        return value
+    if value is None:
+        return default
+    if isinstance(value, (int, float)):
+        return value != 0
+    return str(value).strip().lower() in {"1", "true", "yes", "on", "y"}
+
+
+def cover_image_ripple_enabled(payload: dict[str, Any]) -> bool:
+    if "coverImageRipple" in payload:
+        return as_bool(payload.get("coverImageRipple"))
+    return as_bool(payload.get("coverTextRipple"))
+
+
+def cover_image_ripple_strength(payload: dict[str, Any]) -> float:
+    if not cover_image_ripple_enabled(payload):
+        return 0
+    return clamp_number(payload.get("coverRippleStrength"), 55, 0, 100)
+
+
+def cover_background_image(payload: dict[str, Any], size: tuple[int, int]) -> Image.Image | None:
     base = source_image_from_payload(payload, "cover")
     if base is None:
-        return "", ""
+        return None
+    return cover_resize(base, size[0], size[1]).convert("RGBA")
 
-    size = parse_image_size(payload.get("coverSize")) or (720, 1280)
-    cover = cover_resize(base, size[0], size[1]).convert("RGBA")
-    draw = ImageDraw.Draw(cover)
+
+def cover_gradient_layer(size: tuple[int, int]) -> Image.Image:
+    width, height = size
+    layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
+    for y in range(height):
+        t = y / max(1, height - 1)
+        if t < 0.45:
+            alpha = int((0.42 + (0.08 - 0.42) * (t / 0.45)) * 255)
+        else:
+            alpha = int((0.08 + (0.46 - 0.08) * ((t - 0.45) / 0.55)) * 255)
+        draw.line([(0, y), (width, y)], fill=(0, 0, 0, max(0, min(255, alpha))))
+    return layer
+
+
+def cover_text_layer(payload: dict[str, Any], size: tuple[int, int]) -> Image.Image:
+    layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    draw = ImageDraw.Draw(layer)
     text = as_text(payload.get("coverText")).strip()
     if text:
         fill_value = as_text(payload.get("coverTextColor"), "#F5F1E7")
@@ -253,22 +326,171 @@ def compose_cover(payload: dict[str, Any], output_id: str) -> tuple[str, str]:
             fill = (*ImageColor.getrgb(fill_value), 255)
         except ValueError:
             fill = (245, 241, 231, 255)
-        shadow = (0, 0, 0, 150)
-        font_size = max(34, int(size[0] * 0.088))
-        font = load_font(as_text(payload.get("coverFontPath") or payload.get("mainFont")), font_size)
-        max_width = int(size[0] * 0.78)
-        lines = wrap_text(draw, text, font, max_width) or [text]
-        line_heights = [draw.textbbox((0, 0), line, font=font, stroke_width=max(1, font_size // 28))[3] for line in lines]
+        base_font_size = clamp_number(payload.get("coverFontSize"), 64, 18, 96)
+        font_size = max(24, int(base_font_size * size[0] / 720))
+        # 封面合成允许退化到默认字体（strict=False），保证流程不中断
+        font = load_font(as_text(payload.get("coverFontPath") or payload.get("mainFont")), font_size, strict=False)
+        max_width = int(size[0] * 0.86)
+        lines = (wrap_text(draw, text, font, max_width) or [text])[:5]
+        line_heights = [draw.textbbox((0, 0), line, font=font)[3] for line in lines]
         spacing = max(8, int(font_size * 0.32))
         total_h = sum(line_heights) + spacing * max(0, len(lines) - 1)
-        y = int(size[1] * 0.42 - total_h / 2)
-        stroke = max(1, font_size // 28)
+        center_x = int(size[0] * clamp_number(payload.get("coverTextX"), 50, 0, 100) / 100)
+        center_y = int(size[1] * clamp_number(payload.get("coverTextY"), 42, 0, 100) / 100)
+        y = int(center_y - total_h / 2)
         for index, line in enumerate(lines):
-            bbox = draw.textbbox((0, 0), line, font=font, stroke_width=stroke)
-            x = int((size[0] - (bbox[2] - bbox[0])) / 2)
-            draw.text((x + 2, y + 2), line, font=font, fill=shadow, stroke_width=stroke, stroke_fill=(0, 0, 0, 100))
-            draw.text((x, y), line, font=font, fill=fill, stroke_width=stroke, stroke_fill=(0, 0, 0, 95))
+            bbox = draw.textbbox((0, 0), line, font=font)
+            text_width = bbox[2] - bbox[0]
+            x = int(center_x - text_width / 2)
+            draw.text((x, y), line, font=font, fill=fill)
             y += line_heights[index] + spacing
+    return layer
+
+
+def compose_cover_image(payload: dict[str, Any], size: tuple[int, int]) -> Image.Image | None:
+    cover = cover_background_image(payload, size)
+    if cover is None:
+        return None
+    cover.alpha_composite(cover_gradient_layer(size))
+    cover.alpha_composite(cover_text_layer(payload, size))
+    return cover
+
+
+def draw_cover_ripple_overlay(size: tuple[int, int], progress: float, strength: float) -> Image.Image:
+    width, height = size
+    layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    if strength <= 0:
+        return layer
+    draw = ImageDraw.Draw(layer)
+    cx, cy = width // 2, height // 2
+    max_radius = math.hypot(width, height) * 0.54
+    stroke = max(2, int(width * (0.0025 + strength / 100 * 0.004)))
+    for offset, alpha_scale in ((0.0, 1.0), (0.18, 0.55)):
+        local = min(1.0, max(0.0, progress - offset) / max(0.01, 1 - offset))
+        radius = max_radius * (0.12 + 0.88 * local)
+        alpha = int((1 - local) * (42 + strength * 0.75) * alpha_scale)
+        if alpha <= 0:
+            continue
+        draw.ellipse(
+            [cx - radius, cy - radius, cx + radius, cy + radius],
+            outline=(245, 241, 231, max(0, min(150, alpha))),
+            width=stroke,
+        )
+    return layer.filter(ImageFilter.GaussianBlur(max(1, int(width * 0.003))))
+
+
+def cover_intro_frame(
+    background: Image.Image,
+    gradient: Image.Image | None,
+    text: Image.Image,
+    frame_index: int,
+    frame_count: int,
+    strength: float,
+) -> Image.Image:
+    size = background.size
+    width, height = size
+    progress = frame_index / max(1, frame_count - 1)
+    eased = 1 - (1 - progress) ** 3
+    blur_radius = 6 + strength * 0.12
+    blurred = background.filter(ImageFilter.GaussianBlur(blur_radius))
+    radius = math.hypot(width, height) * 0.54 * eased
+    mask = Image.new("L", size, 0)
+    if radius > 1:
+        feather = max(8, int(width * (0.012 + strength / 100 * 0.026)))
+        draw = ImageDraw.Draw(mask)
+        cx, cy = width / 2, height / 2
+        draw.ellipse([cx - radius, cy - radius, cx + radius, cy + radius], fill=255)
+        mask = mask.filter(ImageFilter.GaussianBlur(feather))
+    frame = Image.composite(background, blurred, mask).convert("RGBA")
+    frame.alpha_composite(draw_cover_ripple_overlay(size, progress, strength))
+    if gradient:
+        frame.alpha_composite(gradient)
+    frame.alpha_composite(text)
+    return frame
+
+
+def render_cover_intro_video(
+    payload: dict[str, Any] | None,
+    fallback_cover: Path,
+    duration: Any,
+    width: int,
+    height: int,
+    fps: int,
+) -> tuple[Path | None, str]:
+    if not payload:
+        return None, ""
+    strength = cover_image_ripple_strength(payload)
+    if strength <= 0:
+        return None, ""
+
+    size = (width, height)
+    background = cover_background_image(payload, size)
+    if background is None:
+        background = cover_resize(Image.open(fallback_cover).convert("RGB"), width, height).convert("RGBA")
+        gradient = None
+        text = Image.new("RGBA", size, (0, 0, 0, 0))
+    else:
+        gradient = cover_gradient_layer(size)
+        text = cover_text_layer(payload, size)
+
+    seconds = cover_duration_seconds(duration)
+    frame_count = max(2, int(round(seconds * max(1, fps))))
+    runtime_dir = ROOT / ".runtime"
+    runtime_dir.mkdir(exist_ok=True)
+    token = uuid.uuid4().hex[:10]
+    frame_dir = runtime_dir / f"cover_intro_frames_{token}"
+    frame_dir.mkdir(parents=True, exist_ok=True)
+    intro_path = runtime_dir / f"cover_intro_{token}.mp4"
+
+    try:
+        for index in range(frame_count):
+            frame = cover_intro_frame(background, gradient, text, index, frame_count, strength)
+            frame.convert("RGB").save(frame_dir / f"frame_{index:05d}.jpg", "JPEG", quality=92)
+
+        command = [
+            ffmpeg_path(),
+            "-y",
+            "-framerate",
+            str(fps),
+            "-i",
+            str(frame_dir / "frame_%05d.jpg"),
+            "-c:v",
+            "libx264",
+            "-preset",
+            "medium",
+            "-crf",
+            "18",
+            "-pix_fmt",
+            "yuv420p",
+            "-r",
+            str(fps),
+            "-movflags",
+            "+faststart",
+            str(intro_path),
+        ]
+        completed = subprocess.run(
+            command,
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+        )
+        if completed.returncode != 0 or not intro_path.exists():
+            if intro_path.exists():
+                intro_path.unlink()
+            return None, subprocess_error(completed.stdout, completed.stderr, "封面波纹视频生成失败")
+        return intro_path, ""
+    finally:
+        shutil.rmtree(frame_dir, ignore_errors=True)
+
+
+def compose_cover(payload: dict[str, Any], output_id: str) -> tuple[str, str]:
+    size = parse_image_size(payload.get("coverSize")) or (720, 1280)
+    cover = compose_cover_image(payload, size)
+    if cover is None:
+        return "", ""
 
     out_dir = ROOT / "output"
     out_dir.mkdir(exist_ok=True)
@@ -312,7 +534,7 @@ def cover_duration_seconds(value: Any) -> float:
     return max(0.5, min(10.0, seconds))
 
 
-def prepend_cover_to_video(video_path: str, cover_path: str, duration: Any) -> tuple[bool, str]:
+def prepend_cover_to_video(video_path: str, cover_path: str, duration: Any, payload: dict[str, Any] | None = None) -> tuple[bool, str]:
     video = Path(video_path)
     cover = Path(cover_path)
     if not video.exists() or not cover.exists():
@@ -320,53 +542,86 @@ def prepend_cover_to_video(video_path: str, cover_path: str, duration: Any) -> t
 
     width, height, fps = render_canvas_config()
     cover_frame = jpeg_cover_path(cover, width, height)
+    cover_intro, cover_intro_error = render_cover_intro_video(payload, cover, duration, width, height, fps)
+    if cover_intro_error:
+        return False, cover_intro_error
     temp_video = video.with_name(f"{video.stem}_with_cover{video.suffix}")
     if temp_video.exists():
         temp_video.unlink()
 
     seconds = cover_duration_seconds(duration)
-    command = [
-        ffmpeg_path(),
-        "-y",
-        "-loop",
-        "1",
-        "-t",
-        f"{seconds:.3f}",
-        "-i",
-        str(cover_frame),
-        "-i",
-        str(video),
-        "-filter_complex",
-        f"[0:v]fps={fps},format=yuv420p,setsar=1[v0];[1:v]fps={fps},format=yuv420p,setsar=1[v1];[v0][v1]concat=n=2:v=1:a=0[v]",
-        "-map",
-        "[v]",
-        "-an",
-        "-c:v",
-        "libx264",
-        "-preset",
-        "medium",
-        "-crf",
-        "18",
-        "-pix_fmt",
-        "yuv420p",
-        "-movflags",
-        "+faststart",
-        str(temp_video),
-    ]
-    completed = subprocess.run(
-        command,
-        cwd=str(ROOT),
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        timeout=180,
-    )
-    if completed.returncode != 0 or not temp_video.exists():
-        message = subprocess_error(completed.stdout, completed.stderr, "封面拼接视频失败")
-        if temp_video.exists():
-            temp_video.unlink()
-        return False, message
+    try:
+        if cover_intro:
+            command = [
+                ffmpeg_path(),
+                "-y",
+                "-i",
+                str(cover_intro),
+                "-i",
+                str(video),
+                "-filter_complex",
+                f"[0:v]fps={fps},format=yuv420p,setsar=1[v0];[1:v]fps={fps},format=yuv420p,setsar=1[v1];[v0][v1]concat=n=2:v=1:a=0[v]",
+                "-map",
+                "[v]",
+                "-an",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                "18",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                str(temp_video),
+            ]
+        else:
+            command = [
+                ffmpeg_path(),
+                "-y",
+                "-loop",
+                "1",
+                "-t",
+                f"{seconds:.3f}",
+                "-i",
+                str(cover_frame),
+                "-i",
+                str(video),
+                "-filter_complex",
+                f"[0:v]fps={fps},format=yuv420p,setsar=1[v0];[1:v]fps={fps},format=yuv420p,setsar=1[v1];[v0][v1]concat=n=2:v=1:a=0[v]",
+                "-map",
+                "[v]",
+                "-an",
+                "-c:v",
+                "libx264",
+                "-preset",
+                "medium",
+                "-crf",
+                "18",
+                "-pix_fmt",
+                "yuv420p",
+                "-movflags",
+                "+faststart",
+                str(temp_video),
+            ]
+        completed = subprocess.run(
+            command,
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            timeout=180,
+        )
+        if completed.returncode != 0 or not temp_video.exists():
+            message = subprocess_error(completed.stdout, completed.stderr, "封面拼接视频失败")
+            if temp_video.exists():
+                temp_video.unlink()
+            return False, message
+    finally:
+        if cover_intro and cover_intro.exists():
+            cover_intro.unlink()
 
     temp_video.replace(video)
     return True, ""
@@ -437,7 +692,7 @@ def subprocess_error(stdout: str, stderr: str, fallback: str = "Generation faile
     return lines[-1] if lines else fallback
 
 
-def build_args(payload: dict[str, Any]) -> tuple[list[str], Path]:
+def build_args(payload: dict[str, Any], tag: str = "runtime") -> tuple[list[str], Path]:
     mode = as_text(payload.get("mode"), "timeline")
     provider = "volcengine"
     output_id = safe_name(as_text(payload.get("id"), "single"))
@@ -473,6 +728,7 @@ def build_args(payload: dict[str, Any]) -> tuple[list[str], Path]:
                 payload.get("backgroundEffect"),
                 payload.get("particleStyle"),
                 payload.get("textTransition"),
+                tag=tag,
             )
         ),
         "--provider",
@@ -528,6 +784,117 @@ def build_args(payload: dict[str, Any]) -> tuple[list[str], Path]:
     return args, expected_output
 
 
+def update_job(job_id: str, **fields: Any) -> None:
+    """线程安全地更新任务状态。"""
+    with JOBS_LOCK:
+        job = JOBS.get(job_id)
+        if job is not None:
+            job.update(fields)
+
+
+def prune_jobs() -> None:
+    """只保留最近 JOB_KEEP 条任务记录（运行中的不清理），防止常驻进程内存膨胀。"""
+    with JOBS_LOCK:
+        if len(JOBS) <= JOB_KEEP:
+            return
+        finished = [key for key, job in JOBS.items() if job.get("status") != "running"]
+        finished.sort(key=lambda key: JOBS[key].get("created", 0))
+        for key in finished[: max(0, len(JOBS) - JOB_KEEP)]:
+            JOBS.pop(key, None)
+
+
+def run_generate_job(job_id: str, payload: dict[str, Any]) -> None:
+    """后台执行视频生成：渲染子进程 → 封面合成 → 封面拼接，全程更新进度。"""
+    try:
+        args, expected_output = build_args(payload, tag=job_id)
+        env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
+        ark_api_key = as_text(payload.get("arkApiKey")).strip()
+        if ark_api_key:
+            env["ARK_API_KEY"] = ark_api_key
+
+        update_job(job_id, stage="正在准备背景与排版", progress=2)
+        proc = subprocess.Popen(
+            args,
+            cwd=str(ROOT),
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            errors="replace",
+            env=env,
+        )
+
+        stderr_lines: list[str] = []
+
+        def drain_stderr() -> None:
+            # 单独线程排空 stderr，避免管道写满导致子进程阻塞
+            for line in proc.stderr or []:
+                stderr_lines.append(line)
+
+        stderr_thread = threading.Thread(target=drain_stderr, daemon=True)
+        stderr_thread.start()
+
+        timed_out = threading.Event()
+
+        def kill_on_timeout() -> None:
+            timed_out.set()
+            proc.kill()
+
+        watchdog = threading.Timer(JOB_TIMEOUT_SECONDS, kill_on_timeout)
+        watchdog.daemon = True
+        watchdog.start()
+
+        stdout_lines: list[str] = []
+        for line in proc.stdout or []:
+            stdout_lines.append(line)
+            match = PROGRESS_RE.match(line.strip())
+            if match:
+                done, total = int(match.group(1)), max(1, int(match.group(2)))
+                # 渲染阶段映射到总进度 2%~88%，剩余留给封面合成与收尾
+                update_job(job_id, progress=2 + int(done / total * 86), stage=f"正在渲染视频 {int(done / total * 100)}%")
+
+        return_code = proc.wait()
+        watchdog.cancel()
+        stderr_thread.join(timeout=5)
+
+        if timed_out.is_set():
+            update_job(job_id, status="error", progress=100, stage="生成超时", error="生成超时，请缩短时长或减小画幅后重试")
+            return
+
+        stdout_text = "".join(stdout_lines)
+        stderr_text = "".join(stderr_lines)
+        if return_code != 0 or not expected_output.exists():
+            update_job(job_id, status="error", progress=100, stage="生成失败", error=subprocess_error(stdout_text, stderr_text))
+            return
+
+        rel = expected_output.relative_to(ROOT).as_posix()
+        update_job(job_id, progress=90, stage="正在合成封面")
+        cover_output, cover_output_url = compose_cover(payload, output_id=safe_name(as_text(payload.get("id"), "single")))
+        cover_merged = False
+        if cover_output:
+            update_job(job_id, progress=94, stage="正在拼接封面到视频")
+            cover_merged, cover_merge_error = prepend_cover_to_video(str(expected_output), cover_output, payload.get("coverDuration"), payload)
+            if cover_merge_error:
+                update_job(job_id, status="error", progress=100, stage="封面拼接失败", error=cover_merge_error)
+                return
+
+        update_job(
+            job_id,
+            status="done",
+            progress=100,
+            stage="生成完成",
+            result={
+                "output": str(expected_output),
+                "outputUrl": f"/{rel}",
+                "coverOutput": cover_output,
+                "coverOutputUrl": cover_output_url,
+                "coverEmbedded": cover_merged,
+            },
+        )
+    except Exception as exc:  # 后台线程兜底：任何异常都要落到任务状态，前端才能看到
+        update_job(job_id, status="error", progress=100, stage="生成失败", error=str(exc))
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *args: Any, **kwargs: Any) -> None:
         super().__init__(*args, directory=str(ROOT), **kwargs)
@@ -545,73 +912,136 @@ class Handler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def do_GET(self) -> None:
-        if self.path in {"/", ""}:
+        route = urlparse(self.path).path
+        if route == "/media-library":
+            query = parse_qs(urlparse(self.path).query)
+            kind = as_text((query.get("kind") or ["all"])[0], "all")
+            self.json_response(HTTPStatus.OK, {"ok": True, "items": media_library(kind)})
+            return
+
+        if route == "/generate-status":
+            self.handle_generate_status()
+            return
+
+        if route in {"/", ""}:
             self.path = "/index.html"
         super().do_GET()
 
+    def handle_generate_status(self) -> None:
+        """查询生成任务的进度与结果，前端每秒轮询一次。"""
+        query = parse_qs(urlparse(self.path).query)
+        job_id = (query.get("job") or [""])[0]
+        with JOBS_LOCK:
+            job = dict(JOBS.get(job_id) or {})
+        if not job:
+            self.json_response(HTTPStatus.NOT_FOUND, {"ok": False, "error": "任务不存在或已过期"})
+            return
+        self.json_response(HTTPStatus.OK, {"ok": True, **job})
+
     def do_POST(self) -> None:
-        if self.path == "/generate-background":
+        route = urlparse(self.path).path
+        if route == "/generate-background":
             self.handle_generate_background()
             return
 
-        if self.path != "/generate":
+        if route == "/media-library/delete":
+            self.handle_delete_media()
+            return
+
+        if route == "/media-library/download":
+            self.handle_download_media()
+            return
+
+        if route != "/generate":
             self.json_response(HTTPStatus.NOT_FOUND, {"ok": False, "error": "Unknown endpoint"})
             return
 
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
-            args, expected_output = build_args(payload)
-            env = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-            ark_api_key = as_text(payload.get("arkApiKey")).strip()
-            if ark_api_key:
-                env["ARK_API_KEY"] = ark_api_key
-            completed = subprocess.run(
-                args,
-                cwd=str(ROOT),
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                errors="replace",
-                timeout=900,
-                env=env,
-            )
-            ok = completed.returncode == 0 and expected_output.exists()
-            rel = expected_output.relative_to(ROOT).as_posix() if expected_output.exists() else ""
-            cover_output = ""
-            cover_output_url = ""
-            cover_merged = False
-            cover_merge_error = ""
-            if ok:
-                cover_output, cover_output_url = compose_cover(payload, output_id=safe_name(as_text(payload.get("id"), "single")))
-                if cover_output:
-                    cover_merged, cover_merge_error = prepend_cover_to_video(str(expected_output), cover_output, payload.get("coverDuration"))
+            payload = self.read_json_payload()
+        except Exception as exc:
+            self.json_response(HTTPStatus.BAD_REQUEST, {"ok": False, "error": f"请求体解析失败：{exc}"})
+            return
+
+        # 立即返回任务号，渲染在后台线程执行；前端轮询 /generate-status 获取进度
+        job_id = uuid.uuid4().hex[:12]
+        with JOBS_LOCK:
+            JOBS[job_id] = {
+                "jobId": job_id,
+                "status": "running",
+                "progress": 0,
+                "stage": "任务已提交",
+                "error": "",
+                "result": None,
+                "created": time.time(),
+            }
+        threading.Thread(target=run_generate_job, args=(job_id, payload), daemon=True).start()
+        prune_jobs()
+        self.json_response(HTTPStatus.OK, {"ok": True, "jobId": job_id})
+
+    def read_json_payload(self) -> dict[str, Any]:
+        length = int(self.headers.get("Content-Length", "0"))
+        return json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+
+    def handle_delete_media(self) -> None:
+        try:
+            payload = self.read_json_payload()
+            paths = payload.get("paths") if isinstance(payload.get("paths"), list) else []
+            deleted: list[str] = []
+            errors: list[str] = []
+            for value in paths:
+                path = resolve_media_path(value)
+                if not path:
+                    errors.append(f"非法路径：{value}")
+                    continue
+                try:
+                    path.unlink()
+                    deleted.append(str(path))
+                except FileNotFoundError:
+                    deleted.append(str(path))
+                except OSError as exc:
+                    errors.append(f"{path.name}: {exc}")
             self.json_response(
-                HTTPStatus.OK if ok and not cover_merge_error else HTTPStatus.INTERNAL_SERVER_ERROR,
-                {
-                    "ok": ok and not cover_merge_error,
-                    "error": cover_merge_error if cover_merge_error else "" if ok else subprocess_error(completed.stdout, completed.stderr),
-                    "output": str(expected_output) if expected_output.exists() else "",
-                    "outputUrl": f"/{rel}" if rel else "",
-                    "coverOutput": cover_output,
-                    "coverOutputUrl": cover_output_url,
-                    "coverEmbedded": cover_merged,
-                    "coverMerged": cover_merged,
-                    "coverMergeError": cover_merge_error,
-                    "stdout": completed.stdout,
-                    "stderr": completed.stderr,
-                    "returnCode": completed.returncode,
-                },
+                HTTPStatus.OK if not errors else HTTPStatus.BAD_REQUEST,
+                {"ok": not errors, "deleted": deleted, "errors": errors, "items": media_library("all")},
             )
-        except subprocess.TimeoutExpired:
-            self.json_response(HTTPStatus.REQUEST_TIMEOUT, {"ok": False, "error": "Generation timed out"})
+        except Exception as exc:
+            self.json_response(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
+
+    def handle_download_media(self) -> None:
+        try:
+            payload = self.read_json_payload()
+            paths = payload.get("paths") if isinstance(payload.get("paths"), list) else []
+            files = [path for path in (resolve_media_path(value) for value in paths) if path and path.exists()]
+            if not files:
+                self.json_response(HTTPStatus.BAD_REQUEST, {"ok": False, "error": "没有可下载的媒体文件"})
+                return
+
+            archive = BytesIO()
+            with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+                used_names: set[str] = set()
+                for path in files:
+                    try:
+                        rel = path.relative_to(ROOT).as_posix()
+                    except ValueError:
+                        rel = path.name
+                    arcname = rel
+                    if arcname in used_names:
+                        arcname = f"{path.stem}_{len(used_names) + 1}{path.suffix}"
+                    used_names.add(arcname)
+                    zf.write(path, arcname)
+            body = archive.getvalue()
+            self.send_response(HTTPStatus.OK)
+            self.send_header("Content-Type", "application/zip")
+            self.send_header("Content-Disposition", 'attachment; filename="argo-media.zip"')
+            self.send_header("Content-Length", str(len(body)))
+            self.end_headers()
+            self.wfile.write(body)
         except Exception as exc:
             self.json_response(HTTPStatus.INTERNAL_SERVER_ERROR, {"ok": False, "error": str(exc)})
 
     def handle_generate_background(self) -> None:
         try:
-            length = int(self.headers.get("Content-Length", "0"))
-            payload = json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+            payload = self.read_json_payload()
             output_id = safe_name(as_text(payload.get("id"), "background"))
 
             if as_text(payload.get("backgroundDataUrl")).strip():
