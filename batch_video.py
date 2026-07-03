@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import argparse
-import base64
 import csv
 import hashlib
 import json
@@ -16,7 +15,21 @@ from typing import Any, Iterable
 
 import numpy as np
 import requests
-from PIL import Image, ImageColor, ImageDraw, ImageEnhance, ImageFilter, ImageFont
+from PIL import Image, ImageColor, ImageDraw, ImageFilter, ImageFont
+
+# 共享核心：与 server.py 复用同一份工具实现，避免双份维护漂移
+from argo_core import (
+    VOLCENGINE_DEFAULT_SIZE,
+    cover_resize,
+    image_response_bytes,
+    load_font,
+    normalize_text,
+    normalize_volcengine_size,
+    resolve_path as abs_path,
+    safe_name,
+    text_bbox,
+    wrap_text,
+)
 
 try:
     import imageio.v2 as imageio
@@ -27,8 +40,6 @@ except ImportError as exc:  # pragma: no cover - user-facing dependency guard
 
 
 ROOT = Path(__file__).resolve().parent
-VOLCENGINE_MIN_PIXELS = 3_686_400
-VOLCENGINE_DEFAULT_SIZE = "1440x2560"
 
 
 @dataclass(frozen=True)
@@ -70,62 +81,14 @@ def parse_canvas(config: dict[str, Any]) -> CanvasConfig:
     )
 
 
-def abs_path(value: str | None, base: Path = ROOT) -> Path | None:
-    if not value:
-        return None
-    path = Path(value).expanduser()
-    if not path.is_absolute():
-        path = base / path
-    return path
-
-
 def color(value: str, alpha: int = 255) -> tuple[int, int, int, int]:
     r, g, b = ImageColor.getrgb(value)
     return r, g, b, alpha
 
 
-def safe_name(value: str, fallback: str) -> str:
-    value = re.sub(r"[\\/:*?\"<>|\s]+", "_", value.strip())
-    value = re.sub(r"_+", "_", value).strip("_")
-    return value[:80] or fallback
-
-
 def prompt_hash(prompt: str, provider: str) -> str:
     digest = hashlib.sha256(f"{provider}\n{prompt}".encode("utf-8")).hexdigest()
     return digest[:24]
-
-
-def load_font(path_value: str | None, size: int) -> ImageFont.FreeTypeFont:
-    path = abs_path(path_value)
-    candidates = [
-        path,
-        Path("C:/Windows/Fonts/msyh.ttc"),
-        Path("C:/Windows/Fonts/simhei.ttf"),
-        Path("C:/Windows/Fonts/simsun.ttc"),
-    ]
-    for candidate in candidates:
-        if candidate and candidate.exists():
-            return ImageFont.truetype(str(candidate), size=size)
-    raise FileNotFoundError("找不到中文字体，请在 config 里设置 template.font_regular / template.font_bold")
-
-
-def cover_resize(image: Image.Image, width: int, height: int) -> Image.Image:
-    image = image.convert("RGB")
-    scale = max(width / image.width, height / image.height)
-    new_size = (math.ceil(image.width * scale), math.ceil(image.height * scale))
-    resized = image.resize(new_size, Image.Resampling.LANCZOS)
-    left = (resized.width - width) // 2
-    top = (resized.height - height) // 2
-    return resized.crop((left, top, left + width, top + height))
-
-
-def crop_zoom(image: Image.Image, width: int, height: int, zoom: float) -> Image.Image:
-    zoomed_w = max(1, int(width / zoom))
-    zoomed_h = max(1, int(height / zoom))
-    left = (image.width - zoomed_w) // 2
-    top = (image.height - zoomed_h) // 2
-    crop = image.crop((left, top, left + zoomed_w, top + zoomed_h))
-    return crop.resize((width, height), Image.Resampling.LANCZOS)
 
 
 def crop_zoom_at(image: Image.Image, width: int, height: int, zoom: float, offset_x: float = 0.0, offset_y: float = 0.0) -> Image.Image:
@@ -137,7 +100,8 @@ def crop_zoom_at(image: Image.Image, width: int, height: int, zoom: float, offse
     left = int(max_left * (0.5 + max(-1.0, min(1.0, offset_x)) * 0.5))
     top = int(max_top * (0.5 + max(-1.0, min(1.0, offset_y)) * 0.5))
     crop = image.crop((left, top, left + zoomed_w, top + zoomed_h))
-    return crop.resize((width, height), Image.Resampling.LANCZOS)
+    # 运动帧使用双线性重采样：比 LANCZOS 快约 3 倍，动态画面下肉眼无差异
+    return crop.resize((width, height), Image.Resampling.BILINEAR)
 
 
 def motion_crop(image: Image.Image, config: dict[str, Any], canvas: CanvasConfig, progress: float) -> Image.Image:
@@ -232,71 +196,10 @@ def openai_generate_image(prompt: str, config: dict[str, Any], out_path: Path) -
     if response.status_code >= 400:
         raise RuntimeError(f"OpenAI 生图失败：{response.status_code} {response.text[:800]}")
 
-    data = response.json()
-    first = data.get("data", [{}])[0]
-    if "b64_json" in first:
-        out_path.write_bytes(base64.b64decode(first["b64_json"]))
-    elif "url" in first:
-        img = requests.get(first["url"], timeout=60)
-        img.raise_for_status()
-        out_path.write_bytes(img.content)
-    else:
-        raise RuntimeError(f"OpenAI 生图返回里没有 b64_json/url：{data}")
+    # 统一走共享解析逻辑，兼容 b64 内联与 url 下载两种返回
+    content, _ = image_response_bytes(response.json(), "OpenAI")
+    out_path.write_bytes(content)
     return out_path
-
-
-def write_generated_image(data: dict[str, Any], out_path: Path, provider_label: str) -> Path:
-    first = data.get("data", [{}])[0] if isinstance(data.get("data"), list) and data.get("data") else {}
-    if not isinstance(first, dict):
-        raise RuntimeError(f"{provider_label} 生图返回格式异常：{data}")
-
-    encoded = first.get("b64_json") or first.get("image") or first.get("base64")
-    if encoded:
-        raw = str(encoded).split(",", 1)[-1]
-        out_path.write_bytes(base64.b64decode(raw))
-        return out_path
-
-    image_url = first.get("url") or first.get("image_url")
-    if isinstance(image_url, dict):
-        image_url = image_url.get("url")
-    if image_url:
-        img = requests.get(str(image_url), timeout=60)
-        img.raise_for_status()
-        out_path.write_bytes(img.content)
-        return out_path
-
-    raise RuntimeError(f"{provider_label} 生图返回里没有 b64_json/url：{data}")
-
-
-def _parse_image_size(value: Any) -> tuple[int, int] | None:
-    match = re.fullmatch(r"\s*(\d+)\s*[xX]\s*(\d+)\s*", str(value or ""))
-    if not match:
-        return None
-
-    width, height = int(match.group(1)), int(match.group(2))
-    if width <= 0 or height <= 0:
-        return None
-    return width, height
-
-
-def _round_up_to_multiple(value: int, multiple: int = 8) -> int:
-    return ((value + multiple - 1) // multiple) * multiple
-
-
-def normalize_volcengine_size(value: Any) -> str:
-    size = str(value or VOLCENGINE_DEFAULT_SIZE)
-    parsed = _parse_image_size(size)
-    if not parsed:
-        return size
-
-    width, height = parsed
-    if width * height >= VOLCENGINE_MIN_PIXELS:
-        return f"{width}x{height}"
-
-    scale = math.sqrt(VOLCENGINE_MIN_PIXELS / (width * height))
-    width = _round_up_to_multiple(math.ceil(width * scale))
-    height = _round_up_to_multiple(math.ceil(height * scale))
-    return f"{width}x{height}"
 
 
 def volcengine_generate_image(prompt: str, config: dict[str, Any], out_path: Path) -> Path:
@@ -325,7 +228,9 @@ def volcengine_generate_image(prompt: str, config: dict[str, Any], out_path: Pat
     if response.status_code >= 400:
         raise RuntimeError(f"火山引擎生图失败：{response.status_code} {response.text[:800]}")
 
-    return write_generated_image(response.json(), out_path, "火山引擎")
+    content, _ = image_response_bytes(response.json(), "火山引擎")
+    out_path.write_bytes(content)
+    return out_path
 
 
 def resolve_background(row: dict[str, str], config: dict[str, Any], canvas: CanvasConfig, cache_dir: Path) -> Image.Image:
@@ -351,12 +256,6 @@ def resolve_background(row: dict[str, str], config: dict[str, Any], canvas: Canv
             raise ValueError(f"暂不支持 image_api.provider={provider}，当前支持 none/openai/volcengine")
 
     return cover_resize(Image.open(cache_path), canvas.width, canvas.height)
-
-
-def normalize_text(value: str) -> str:
-    value = value.replace("\\n", "\n").replace("\r\n", "\n").replace("\r", "\n")
-    lines = [line.strip() for line in value.split("\n")]
-    return "\n".join(line for line in lines if line)
 
 
 def split_timeline_texts(value: str, separator: str = "|||") -> list[str]:
@@ -402,35 +301,6 @@ def timeline_durations_from_row(row: dict[str, str], count: int) -> list[float]:
     return durations if len(durations) == count else []
 
 
-def text_bbox(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, stroke_width: int = 0) -> tuple[int, int, int, int]:
-    return draw.textbbox((0, 0), text, font=font, stroke_width=stroke_width)
-
-
-def split_cjk_line(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int) -> list[str]:
-    if not text:
-        return []
-    lines: list[str] = []
-    current = ""
-    tokens = list(text) if re.search(r"[\u4e00-\u9fff]", text) else re.split(r"(\s+)", text)
-    for token in tokens:
-        candidate = current + token
-        if text_bbox(draw, candidate, font)[2] <= max_width or not current:
-            current = candidate
-        else:
-            lines.append(current.strip())
-            current = token.strip()
-    if current.strip():
-        lines.append(current.strip())
-    return lines
-
-
-def wrap_text(draw: ImageDraw.ImageDraw, text: str, font: ImageFont.ImageFont, max_width: int) -> list[str]:
-    result: list[str] = []
-    for raw in normalize_text(text).split("\n"):
-        result.extend(split_cjk_line(draw, raw, font, max_width))
-    return result
-
-
 def fit_text(
     draw: ImageDraw.ImageDraw,
     text: str,
@@ -445,7 +315,7 @@ def fit_text(
         font = load_font(font_path, size)
         lines = wrap_text(draw, text, font, box_w)
         spacing = max(6, int(size * line_spacing_ratio))
-        line_heights = [text_bbox(draw, line, font, stroke_width=max(1, size // 22))[3] for line in lines]
+        line_heights = [text_bbox(draw, line, font)[3] for line in lines]
         total_h = sum(line_heights) + spacing * max(0, len(lines) - 1)
         widest = max((text_bbox(draw, line, font)[2] for line in lines), default=0)
         if total_h <= box_h and widest <= box_w:
@@ -474,14 +344,12 @@ def draw_centered_text(
     spacing: int,
     alpha: float,
 ) -> None:
-    stroke = max(1, int(getattr(font, "size", 40) // 34))
-    line_heights = [text_bbox(draw, line, font, stroke_width=stroke)[3] for line in lines]
+    line_heights = [text_bbox(draw, line, font)[3] for line in lines]
     total_h = sum(line_heights) + spacing * max(0, len(lines) - 1)
     y = int(box["y"] + (box["height"] - total_h) / 2)
     text_alpha = max(0, min(255, int(fill[3] * alpha)))
-    shadow_alpha = max(0, min(255, int(shadow[3] * alpha)))
     for i, line in enumerate(lines):
-        bbox = text_bbox(draw, line, font, stroke_width=stroke)
+        bbox = text_bbox(draw, line, font)
         w = bbox[2] - bbox[0]
         x = int(box["x"] + (box["width"] - w) / 2)
         draw.text(
@@ -489,8 +357,6 @@ def draw_centered_text(
             line,
             font=font,
             fill=(fill[0], fill[1], fill[2], text_alpha),
-            stroke_width=stroke,
-            stroke_fill=(shadow[0], shadow[1], shadow[2], max(0, int(42 * alpha))),
         )
         y += line_heights[i] + spacing
 
@@ -557,8 +423,6 @@ def draw_text_center(
     fill: tuple[int, int, int, int],
     shadow: tuple[int, int, int, int],
 ) -> None:
-    bbox = text_bbox(draw, text, font)
-    draw.text((x + 1, y + 1), text, font=font, fill=shadow, anchor="mm")
     draw.text((x, y), text, font=font, fill=fill, anchor="mm")
 
 
@@ -664,19 +528,23 @@ def make_clip_frames(
     background = resolve_background(row, config, canvas, cache_dir)
     static_layer = draw_static_template(config, canvas, row)
     text_layer = build_text_layer(row, config, canvas)
-    vignette = make_vignette(canvas.width, canvas.height, int(deep_get(config, "template.vignette_strength", 125)))
     duration = float(row.get("duration_seconds") or row.get("duration") or canvas.duration_seconds)
     total_frames = max(1, int(round(duration * canvas.fps)))
     fade_seconds = float(deep_get(config, "motion.text_fade_seconds", 0.55))
     overlay_alpha = int(deep_get(config, "template.overlay_opacity", 86))
+    # 预合成"整体压暗 + 暗角"静态层：逐帧内容不变，提前合一次省掉每帧两次合成与新建图层
+    dim_layer = Image.new("RGBA", (canvas.width, canvas.height), (0, 0, 0, overlay_alpha))
+    dim_layer.alpha_composite(make_vignette(canvas.width, canvas.height, int(deep_get(config, "template.vignette_strength", 125))))
     seed = int(hashlib.sha256(json.dumps(row, ensure_ascii=False).encode("utf-8")).hexdigest()[:12], 16)
     transition = str(row.get("text_transition") or deep_get(config, "motion.text_transition", "fade"))
 
     for idx in range(total_frames):
+        if idx % canvas.fps == 0 or idx == total_frames - 1:
+            # 进度行供 server.py 解析并回传前端（约每秒视频输出一条）
+            print(f"[progress] {idx + 1}/{total_frames}", flush=True)
         progress = idx / max(1, total_frames - 1)
         frame = motion_crop(background, config, canvas, progress).convert("RGBA")
-        frame.alpha_composite(Image.new("RGBA", (canvas.width, canvas.height), (0, 0, 0, overlay_alpha)))
-        frame.alpha_composite(vignette)
+        frame.alpha_composite(dim_layer)
         draw_particles(frame, seed, idx, total_frames, config, canvas)
         frame.alpha_composite(static_layer)
 
@@ -732,7 +600,6 @@ def make_timeline_clip_frames(
         text_row["center_text"] = text
         text_layers.append(build_text_layer(text_row, config, canvas))
 
-    vignette = make_vignette(canvas.width, canvas.height, int(deep_get(config, "template.vignette_strength", 125)))
     text_durations = timeline_durations_from_row(row, len(texts))
     segment_seconds = float(row.get("segment_duration_seconds") or 0)
     if text_durations:
@@ -758,13 +625,18 @@ def make_timeline_clip_frames(
     if transition.lower() in {"cut", "instant", "none"}:
         fade_frames = 0
     overlay_alpha = int(deep_get(config, "template.overlay_opacity", 86))
+    # 预合成"整体压暗 + 暗角"静态层，与单段模式同样的逐帧优化
+    dim_layer = Image.new("RGBA", (canvas.width, canvas.height), (0, 0, 0, overlay_alpha))
+    dim_layer.alpha_composite(make_vignette(canvas.width, canvas.height, int(deep_get(config, "template.vignette_strength", 125))))
     seed = int(hashlib.sha256(json.dumps(row, ensure_ascii=False).encode("utf-8")).hexdigest()[:12], 16)
 
     for idx in range(total_frames):
+        if idx % canvas.fps == 0 or idx == total_frames - 1:
+            # 进度行供 server.py 解析并回传前端（约每秒视频输出一条）
+            print(f"[progress] {idx + 1}/{total_frames}", flush=True)
         progress = idx / max(1, total_frames - 1)
         frame = motion_crop(background, config, canvas, progress).convert("RGBA")
-        frame.alpha_composite(Image.new("RGBA", (canvas.width, canvas.height), (0, 0, 0, overlay_alpha)))
-        frame.alpha_composite(vignette)
+        frame.alpha_composite(dim_layer)
         draw_particles(frame, seed, idx, total_frames, config, canvas)
         frame.alpha_composite(static_layer)
 
@@ -802,7 +674,8 @@ def writer_for(path: Path, fps: int) -> Any:
         codec="libx264",
         quality=8,
         macro_block_size=1,
-        ffmpeg_params=["-movflags", "+faststart"],
+        # faster 预设在同等画质下明显缩短编码耗时；faststart 便于网页端边下边播
+        ffmpeg_params=["-movflags", "+faststart", "-preset", "faster"],
     )
 
 
@@ -840,6 +713,28 @@ def read_interactive_text() -> str:
             break
         lines.append(line)
     return "\n".join(lines).strip()
+
+
+def merge_config(base: dict[str, Any], override: dict[str, Any]) -> None:
+    """字典深度合并：预设里的键覆盖主配置对应键，其余保持不变。"""
+    for key, value in override.items():
+        if isinstance(value, dict) and isinstance(base.get(key), dict):
+            merge_config(base[key], value)
+        else:
+            base[key] = value
+
+
+def apply_template_preset(config: dict[str, Any], preset: str) -> None:
+    """加载模板预设并合并进配置（为多模板系统铺路）。
+
+    preset 既可以是 JSON 文件路径，也可以是 templates/ 目录下的预设名。
+    """
+    path = abs_path(preset)
+    if not path or not path.exists():
+        path = ROOT / "templates" / f"{preset}.json"
+    if not path.exists():
+        raise FileNotFoundError(f"找不到模板预设：{preset}")
+    merge_config(config, load_json(path))
 
 
 def rows_from_args(args: argparse.Namespace, canvas: CanvasConfig) -> list[dict[str, str]]:
@@ -917,6 +812,7 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--background-effect", choices=["none", "zoom-in", "zoom-out", "pan-up", "pan-down", "drift-left", "drift-right"], default=None, help="Background motion effect")
     parser.add_argument("--particle-style", choices=["none", "ember", "dust", "snow", "firefly"], default=None, help="Particle effect style")
     parser.add_argument("--config", default=ROOT / "config.sample.json", type=Path, help="Config JSON")
+    parser.add_argument("--template-preset", help="模板预设：templates/<名称>.json 或直接给 JSON 路径")
     parser.add_argument("--out", default=ROOT / "output", type=Path, help="Output directory")
     parser.add_argument("--cache", default=ROOT / "cache" / "backgrounds", type=Path, help="Background cache directory")
     parser.add_argument("--mode", choices=["batch", "sequence"], default="batch", help="batch=one video per row; sequence=one long video")
@@ -927,6 +823,9 @@ def parse_args() -> argparse.Namespace:
 def main() -> int:
     args = parse_args()
     config = load_json(args.config)
+    if args.template_preset:
+        # 模板预设只覆盖 template/motion 等片段，画幅与生图配置仍来自主配置
+        apply_template_preset(config, args.template_preset)
     if args.provider:
         provider = "volcengine" if args.provider in {"ark", "doubao"} else args.provider
         config.setdefault("image_api", {})["provider"] = provider

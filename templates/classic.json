@@ -1,0 +1,31 @@
+{
+  "name": "classic",
+  "label": "经典书店",
+  "description": "当前默认版式：顶部标题 + 居中主文案 + 底部品牌，暖光粒子氛围",
+  "template": {
+    "top_title": "我与我的无声对谈",
+    "top_subtitle": "Dao bookstore",
+    "watermark": "美和爱  DAOBOOKSTORE",
+    "brand_name": "Argo",
+    "brand_subtitle": "Island Bookstore",
+    "main_text_color": "#F5F4EF",
+    "secondary_text_color": "#D8D6D0",
+    "shadow_color": "#101010",
+    "overlay_opacity": 86,
+    "vignette_strength": 125,
+    "main_box": { "x": 72, "y": 430, "width": 576, "height": 280 },
+    "top_y": 92,
+    "watermark_y": 1050,
+    "brand_y": 1148
+  },
+  "motion": {
+    "background_zoom": 0.065,
+    "background_effect": "zoom-in",
+    "text_fade_seconds": 0.55,
+    "text_transition": "fade",
+    "particles": true,
+    "particle_style": "ember",
+    "particle_count": 36,
+    "particle_color": "#FF9C42"
+  }
+}
