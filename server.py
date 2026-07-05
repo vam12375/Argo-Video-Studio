@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import base64
+import importlib.util
 import json
 import math
 import os
@@ -24,6 +25,7 @@ from PIL import Image, ImageColor, ImageDraw, ImageFilter
 
 # 共享核心：与 batch_video.py 复用同一份工具实现，避免双份维护漂移
 from argo_core import (
+    FONT_FALLBACKS,
     VOLCENGINE_DEFAULT_SIZE,
     VOLCENGINE_ENDPOINT,
     VOLCENGINE_MODEL,
@@ -252,6 +254,214 @@ def job_library() -> list[dict[str, Any]]:
         items = [job_summary(job) for job in JOBS.values()]
     items.sort(key=lambda item: item["created"], reverse=True)
     return items
+
+
+def preflight_item(key: str, label: str, status: str, message: str) -> dict[str, str]:
+    return {"key": key, "label": label, "status": status, "message": message}
+
+
+def check_writable_dir(path: Path) -> tuple[bool, str]:
+    try:
+        path.mkdir(parents=True, exist_ok=True)
+        probe = path / f".preflight_{uuid.uuid4().hex[:8]}.tmp"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink(missing_ok=True)
+    except Exception as exc:
+        return False, str(exc)
+    return True, str(path)
+
+
+def module_exists(module_name: str) -> bool:
+    try:
+        return importlib.util.find_spec(module_name) is not None
+    except (ImportError, ValueError):
+        return False
+
+
+def validate_image_data_url(data_url: str) -> tuple[bool, str]:
+    if not data_url:
+        return False, "为空"
+    if not data_url.startswith("data:image/") or ";base64," not in data_url:
+        return False, "不是有效的图片 Data URL"
+    try:
+        raw = data_url.split(";base64,", 1)[1]
+        content = base64.b64decode(raw, validate=True)
+        with Image.open(BytesIO(content)) as image:
+            image.verify()
+    except Exception as exc:
+        return False, str(exc)
+    return True, "图片数据可读取"
+
+
+def background_path_values(payload: dict[str, Any]) -> list[str]:
+    values: list[str] = []
+    background = as_text(payload.get("backgroundPath")).strip()
+    if background:
+        values.append(background)
+
+    explicit = payload.get("backgroundPaths") or payload.get("background_paths") or []
+    if isinstance(explicit, list):
+        values.extend(as_text(item).strip() for item in explicit if as_text(item).strip())
+
+    items = payload.get("backgroundImages")
+    if isinstance(items, list):
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            path = as_text(item.get("path")).strip()
+            if path:
+                values.append(path)
+    return values
+
+
+def background_data_url_values(payload: dict[str, Any]) -> list[str]:
+    values: list[str] = []
+    data_url = as_text(payload.get("backgroundDataUrl")).strip()
+    if data_url:
+        values.append(data_url)
+
+    items = payload.get("backgroundImages")
+    if isinstance(items, list):
+        for item in items:
+            if not isinstance(item, dict):
+                continue
+            if as_text(item.get("path")).strip():
+                continue
+            data_url = as_text(item.get("dataUrl")).strip()
+            if data_url:
+                values.append(data_url)
+    return values
+
+
+def background_preflight(payload: dict[str, Any]) -> tuple[dict[str, str], bool, list[str]]:
+    errors: list[str] = []
+    valid_sources = 0
+
+    for raw_path in background_path_values(payload):
+        path = resolve_path(raw_path)
+        if not path or not path.exists() or not path.is_file():
+            errors.append(f"背景文件不存在：{raw_path}")
+            continue
+        valid_sources += 1
+
+    for index, data_url in enumerate(background_data_url_values(payload), start=1):
+        valid, message = validate_image_data_url(data_url)
+        if not valid:
+            errors.append(f"第 {index} 张背景图片数据不可读：{message}")
+            continue
+        valid_sources += 1
+
+    if errors:
+        return preflight_item("background", "背景素材", "error", "；".join(errors[:3])), valid_sources > 0, errors
+    if valid_sources:
+        return preflight_item("background", "背景素材", "ok", f"已检测到 {valid_sources} 个本地或候选背景"), True, []
+    prompt = as_text(payload.get("prompt")).strip()
+    if prompt:
+        return preflight_item("background", "背景素材", "warning", "未提供本地背景，将使用火山引擎按提示词生成"), False, []
+    return preflight_item("background", "背景素材", "warning", "未提供本地背景，将使用火山引擎默认风格生成"), False, []
+
+
+def font_preflight(key: str, label: str, path_value: Any, required: bool = True) -> dict[str, str]:
+    requested = resolve_path(as_text(path_value).strip())
+    try:
+        load_font(as_text(path_value).strip(), 32, strict=required)
+    except Exception as exc:
+        return preflight_item(key, label, "error", str(exc))
+
+    fallback = next((path for path in FONT_FALLBACKS if path.exists()), None)
+    if requested and not requested.exists() and fallback:
+        return preflight_item(key, label, "warning", f"指定字体不存在，已回退到 {fallback}")
+    if requested and requested.exists():
+        return preflight_item(key, label, "ok", f"字体可用：{requested}")
+    if fallback:
+        return preflight_item(key, label, "ok", f"使用系统回退字体：{fallback}")
+    return preflight_item(key, label, "ok", "字体可用")
+
+
+def build_preflight_report(payload: dict[str, Any]) -> dict[str, Any]:
+    checks: list[dict[str, str]] = [
+        preflight_item("backend", "后端服务", "ok", f"本地服务已连接：{HOST}:{PORT}"),
+    ]
+
+    config_path = ROOT / "config.sample.json"
+    try:
+        config = json.loads(config_path.read_text(encoding="utf-8"))
+        canvas = config.get("canvas", {})
+        checks.append(preflight_item("config", "基础配置", "ok", f"配置可读取，画幅 {canvas.get('width', 720)}x{canvas.get('height', 1280)}"))
+    except Exception as exc:
+        checks.append(preflight_item("config", "基础配置", "error", f"config.sample.json 读取失败：{exc}"))
+
+    renderer = ROOT / "batch_video.py"
+    checks.append(
+        preflight_item(
+            "renderer",
+            "渲染脚本",
+            "ok" if renderer.exists() else "error",
+            str(renderer) if renderer.exists() else "找不到 batch_video.py",
+        )
+    )
+
+    required_modules = {
+        "Pillow": "PIL",
+        "imageio": "imageio",
+        "imageio-ffmpeg": "imageio_ffmpeg",
+        "numpy": "numpy",
+        "requests": "requests",
+    }
+    missing = [label for label, module in required_modules.items() if not module_exists(module)]
+    if missing:
+        checks.append(preflight_item("dependencies", "Python 依赖", "error", f"缺少依赖：{', '.join(missing)}"))
+    else:
+        checks.append(preflight_item("dependencies", "Python 依赖", "ok", "渲染依赖已安装"))
+
+    try:
+        completed = subprocess.run(
+            [ffmpeg_path(), "-version"],
+            cwd=str(ROOT),
+            capture_output=True,
+            text=True,
+            timeout=8,
+        )
+        if completed.returncode == 0:
+            first_line = (completed.stdout or "").splitlines()[0] if completed.stdout else ffmpeg_path()
+            checks.append(preflight_item("ffmpeg", "ffmpeg", "ok", first_line))
+        else:
+            checks.append(preflight_item("ffmpeg", "ffmpeg", "error", subprocess_error(completed.stdout, completed.stderr, "ffmpeg 不可用")))
+    except Exception as exc:
+        checks.append(preflight_item("ffmpeg", "ffmpeg", "error", str(exc)))
+
+    for key, label, path in (
+        ("output_dir", "输出目录", ROOT / "output"),
+        ("runtime_dir", "临时目录", ROOT / ".runtime"),
+    ):
+        ok, message = check_writable_dir(path)
+        checks.append(preflight_item(key, label, "ok" if ok else "error", f"可写：{message}" if ok else message))
+
+    background_check, has_background, _ = background_preflight(payload)
+    checks.append(background_check)
+
+    api_key = as_text(payload.get("arkApiKey")).strip() or os.environ.get("ARK_API_KEY") or os.environ.get("VOLCENGINE_API_KEY")
+    if has_background:
+        message = "本次生成使用本地背景，不强制需要 API Key"
+        checks.append(preflight_item("api_key", "火山 API Key", "ok", message))
+    elif api_key:
+        checks.append(preflight_item("api_key", "火山 API Key", "ok", "已提供，用于按提示词生成背景；未做远程有效性验证"))
+    else:
+        checks.append(preflight_item("api_key", "火山 API Key", "error", "没有可用背景，且缺少 ARK_API_KEY 或页面 API Key"))
+
+    checks.append(font_preflight("main_font", "正文字体", payload.get("mainFont"), required=True))
+    if as_text(payload.get("coverText")).strip() and (as_text(payload.get("coverDataUrl")).strip() or as_text(payload.get("coverPath")).strip()):
+        checks.append(font_preflight("cover_font", "封面字体", payload.get("coverFontPath") or payload.get("mainFont"), required=False))
+
+    errors = [item for item in checks if item["status"] == "error"]
+    warnings = [item for item in checks if item["status"] == "warning"]
+    return {
+        "ok": True,
+        "passed": not errors,
+        "checks": checks,
+        "errors": errors,
+        "warnings": warnings,
+    }
 
 
 def runtime_config(
@@ -1007,6 +1217,10 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_GET(self) -> None:
         route = urlparse(self.path).path
+        if route == "/health":
+            self.json_response(HTTPStatus.OK, {"ok": True, "status": "running", "host": HOST, "port": PORT})
+            return
+
         if route == "/media-library":
             query = parse_qs(urlparse(self.path).query)
             kind = as_text((query.get("kind") or ["all"])[0], "all")
@@ -1046,6 +1260,10 @@ class Handler(SimpleHTTPRequestHandler):
 
     def do_POST(self) -> None:
         route = urlparse(self.path).path
+        if route == "/preflight":
+            self.handle_preflight()
+            return
+
         if route == "/generate-background":
             self.handle_generate_background()
             return
@@ -1096,6 +1314,22 @@ class Handler(SimpleHTTPRequestHandler):
     def read_json_payload(self) -> dict[str, Any]:
         length = int(self.headers.get("Content-Length", "0"))
         return json.loads(self.rfile.read(length).decode("utf-8") or "{}")
+
+    def handle_preflight(self) -> None:
+        try:
+            payload = self.read_json_payload()
+            self.json_response(HTTPStatus.OK, build_preflight_report(payload))
+        except Exception as exc:
+            self.json_response(
+                HTTPStatus.OK,
+                {
+                    "ok": True,
+                    "passed": False,
+                    "checks": [preflight_item("preflight", "环境自检", "error", str(exc))],
+                    "errors": [preflight_item("preflight", "环境自检", "error", str(exc))],
+                    "warnings": [],
+                },
+            )
 
     def handle_project_load(self) -> None:
         query = parse_qs(urlparse(self.path).query)
