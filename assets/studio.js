@@ -64,6 +64,9 @@ function studioApp() {
     mainFontKey: "songti",
     mainTextColor: "#F5F4EF",
     mainTextSize: 44,
+    mainTextAlign: "center",
+    mainTextX: 50,
+    mainTextY: 44.5,
     textTransition: "fade",
     backgroundEffect: "zoom-in",
     particleStyle: "ember",
@@ -179,7 +182,14 @@ function studioApp() {
 
     get previewMainStyle() {
       const fontScale = Math.max(3.2, Math.min(10, this.clampMainTextSize(this.mainTextSize) / 720 * 100));
-      return `color: ${this.mainTextColor}; font-family: ${this.mainFont.family}; --preview-main-size: ${fontScale}cqw;`;
+      return [
+        `color: ${this.mainTextColor}`,
+        `font-family: ${this.mainFont.family}`,
+        `--preview-main-size: ${fontScale}cqw`,
+        `left: ${this.clampPercent(this.mainTextX)}%`,
+        `top: ${this.clampPercent(this.mainTextY)}%`,
+        `text-align: ${this.normalizeMainTextAlign(this.mainTextAlign)}`,
+      ].join("; ");
     },
 
     get coverTextStyle() {
@@ -296,6 +306,10 @@ function studioApp() {
 
     fontOption(key) {
       return FONT_OPTIONS.find((font) => font.key === key) || FONT_OPTIONS[0];
+    },
+
+    normalizeMainTextAlign(value) {
+      return ["left", "center", "right"].includes(value) ? value : "center";
     },
 
     pathToLocalUrl(path) {
@@ -434,6 +448,9 @@ function studioApp() {
         mainFontKey: saved.mainFontKey ?? this.mainFontKey,
         mainTextColor: saved.mainTextColor ?? this.mainTextColor,
         mainTextSize: this.clampMainTextSize(saved.mainTextSize ?? this.mainTextSize),
+        mainTextAlign: this.normalizeMainTextAlign(saved.mainTextAlign ?? this.mainTextAlign),
+        mainTextX: this.clampPercent(saved.mainTextX ?? this.mainTextX),
+        mainTextY: this.clampPercent(saved.mainTextY ?? this.mainTextY),
         textTransition: saved.textTransition ?? this.textTransition,
         backgroundEffect: saved.backgroundEffect ?? this.backgroundEffect,
         particleStyle: saved.particleStyle ?? this.particleStyle,
@@ -552,11 +569,41 @@ function studioApp() {
       return Math.max(0, Math.min(100, number));
     },
 
+    resetMainTextLayout() {
+      this.mainTextAlign = "center";
+      this.mainTextX = 50;
+      this.mainTextY = 44.5;
+      this.restartPreview();
+      this.saveSettings();
+    },
+
     resetCoverTextLayout() {
       this.coverTextX = 50;
       this.coverTextY = 42;
       this.coverFontSize = 64;
       this.saveSettings();
+    },
+
+    startMainTextDrag(event) {
+      const preview = event.currentTarget.closest(".phone");
+      if (!preview) return;
+      event.preventDefault();
+      event.currentTarget.setPointerCapture?.(event.pointerId);
+      const update = (pointerEvent) => {
+        const rect = preview.getBoundingClientRect();
+        this.mainTextX = Math.round(this.clampPercent(((pointerEvent.clientX - rect.left) / rect.width) * 100) * 10) / 10;
+        this.mainTextY = Math.round(this.clampPercent(((pointerEvent.clientY - rect.top) / rect.height) * 100) * 10) / 10;
+      };
+      const stop = () => {
+        window.removeEventListener("pointermove", update);
+        window.removeEventListener("pointerup", stop);
+        window.removeEventListener("pointercancel", stop);
+        this.saveSettings();
+      };
+      update(event);
+      window.addEventListener("pointermove", update);
+      window.addEventListener("pointerup", stop, { once: true });
+      window.addEventListener("pointercancel", stop, { once: true });
     },
 
     startCoverTextDrag(event) {
@@ -909,6 +956,9 @@ function studioApp() {
         mainFont: this.mainFont.path,
         mainTextColor: this.mainTextColor,
         mainTextSize: this.clampMainTextSize(this.mainTextSize),
+        mainTextAlign: this.normalizeMainTextAlign(this.mainTextAlign),
+        mainTextX: this.clampPercent(this.mainTextX),
+        mainTextY: this.clampPercent(this.mainTextY),
         textTransition: this.textTransition,
         backgroundEffect: this.motionEnabled ? this.backgroundEffect : "none",
         particleStyle: this.particlesEnabled ? this.particleStyle : "none",
@@ -1376,6 +1426,9 @@ function studioApp() {
         mainFontKey: this.mainFontKey,
         mainTextColor: this.mainTextColor,
         mainTextSize: this.clampMainTextSize(this.mainTextSize),
+        mainTextAlign: this.normalizeMainTextAlign(this.mainTextAlign),
+        mainTextX: this.clampPercent(this.mainTextX),
+        mainTextY: this.clampPercent(this.mainTextY),
         textTransition: this.textTransition,
         backgroundEffect: this.backgroundEffect,
         particleStyle: this.particleStyle,
@@ -1414,6 +1467,9 @@ function studioApp() {
       this.mainFontKey = "songti";
       this.mainTextColor = "#F5F4EF";
       this.mainTextSize = 44;
+      this.mainTextAlign = "center";
+      this.mainTextX = 50;
+      this.mainTextY = 44.5;
       this.textTransition = "fade";
       this.backgroundEffect = "zoom-in";
       this.particleStyle = "ember";
@@ -1483,6 +1539,9 @@ function studioApp() {
         mainFontKey: this.mainFontKey,
         mainTextColor: this.mainTextColor,
         mainTextSize: this.clampMainTextSize(this.mainTextSize),
+        mainTextAlign: this.normalizeMainTextAlign(this.mainTextAlign),
+        mainTextX: this.clampPercent(this.mainTextX),
+        mainTextY: this.clampPercent(this.mainTextY),
         textTransition: this.textTransition,
         backgroundEffect: this.backgroundEffect,
         particleStyle: this.particleStyle,
@@ -1563,6 +1622,9 @@ function studioApp() {
           mainFontKey: saved.mainFontKey ?? this.mainFontKey,
           mainTextColor: saved.mainTextColor ?? this.mainTextColor,
           mainTextSize: this.clampMainTextSize(saved.mainTextSize ?? this.mainTextSize),
+          mainTextAlign: this.normalizeMainTextAlign(saved.mainTextAlign ?? this.mainTextAlign),
+          mainTextX: this.clampPercent(saved.mainTextX ?? this.mainTextX),
+          mainTextY: this.clampPercent(saved.mainTextY ?? this.mainTextY),
           textTransition: saved.textTransition ?? this.textTransition,
           backgroundEffect: saved.backgroundEffect ?? this.backgroundEffect,
           particleStyle: saved.particleStyle ?? this.particleStyle,

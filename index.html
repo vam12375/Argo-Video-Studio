@@ -177,7 +177,7 @@
         <header class="topbar">
           <div>
             <div class="eyebrow">Video Studio</div>
-            <h1>生成一条安静的书店文案视频</h1>
+            <h1>Argo视频生成</h1>
           </div>
           <div class="top-actions">
             <button class="button ghost" type="button" @click="resetAll()">
@@ -441,6 +441,50 @@
                 </div>
               </div>
 
+              <div class="field">
+                <div class="label-row">
+                  <label>中间文字对齐</label>
+                  <button class="button ghost compact" type="button" @click="resetMainTextLayout()">复位</button>
+                </div>
+                <div class="segmented text-align-segmented" role="tablist" aria-label="中间文字对齐">
+                  <button class="segment" type="button" title="左对齐" :class="{ 'is-active': mainTextAlign === 'left' }" @click="mainTextAlign = 'left'; restartPreview()">
+                    <i data-lucide="align-left" aria-hidden="true"></i>
+                    左
+                  </button>
+                  <button class="segment" type="button" title="居中对齐" :class="{ 'is-active': mainTextAlign === 'center' }" @click="mainTextAlign = 'center'; restartPreview()">
+                    <i data-lucide="align-center" aria-hidden="true"></i>
+                    中
+                  </button>
+                  <button class="segment" type="button" title="右对齐" :class="{ 'is-active': mainTextAlign === 'right' }" @click="mainTextAlign = 'right'; restartPreview()">
+                    <i data-lucide="align-right" aria-hidden="true"></i>
+                    右
+                  </button>
+                </div>
+              </div>
+
+              <div class="position-grid">
+                <div class="field range-field">
+                  <div class="label-row">
+                    <label for="mainTextX">水平位置</label>
+                    <span class="counter" x-text="`${clampPercent(mainTextX).toFixed(1)}%`"></span>
+                  </div>
+                  <div class="range-row">
+                    <input id="mainTextX" type="range" min="0" max="100" step="0.5" x-model.number="mainTextX" @input="restartPreview()" />
+                    <input type="number" min="0" max="100" step="0.5" x-model.number="mainTextX" @input="mainTextX = clampPercent(mainTextX); restartPreview()" />
+                  </div>
+                </div>
+                <div class="field range-field">
+                  <div class="label-row">
+                    <label for="mainTextY">垂直位置</label>
+                    <span class="counter" x-text="`${clampPercent(mainTextY).toFixed(1)}%`"></span>
+                  </div>
+                  <div class="range-row">
+                    <input id="mainTextY" type="range" min="0" max="100" step="0.5" x-model.number="mainTextY" @input="restartPreview()" />
+                    <input type="number" min="0" max="100" step="0.5" x-model.number="mainTextY" @input="mainTextY = clampPercent(mainTextY); restartPreview()" />
+                  </div>
+                </div>
+              </div>
+
               <div class="mini-grid">
                 <div class="field">
                   <label for="textTransition">文字切换</label>
@@ -676,7 +720,7 @@
                 <p class="preview-top-title" x-show="topTitle.trim()" x-text="topTitle"></p>
                 <div class="preview-top-subtitle" x-show="topSubtitle.trim()" x-text="topSubtitle"></div>
               </div>
-              <div class="preview-main" :class="previewTransitionClass" :style="previewMainStyle" x-text="previewText"></div>
+              <div class="preview-main" :class="previewTransitionClass" :style="previewMainStyle" @pointerdown="startMainTextDrag($event)" x-text="previewText"></div>
               <div class="preview-bottom">
                 <div class="preview-watermark" x-show="watermarkText.trim()" x-text="watermarkText"></div>
                 <div class="preview-brand">

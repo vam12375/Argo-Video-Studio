@@ -458,6 +458,12 @@ h1 {
   padding: 0;
 }
 
+.button.compact {
+  min-height: 30px;
+  padding: 0 10px;
+  font-size: 12px;
+}
+
 .button:disabled {
   cursor: wait;
   opacity: 0.55;
@@ -653,12 +659,11 @@ textarea {
 }
 
 .preview-main {
-  transition: opacity 220ms ease, transform 220ms ease;
+  transition: opacity 220ms ease;
 }
 
 .preview-main.is-swapping {
   opacity: 0;
-  transform: translateY(6px);
 }
 
 .preview-main.transition-cut {
@@ -787,6 +792,23 @@ select:focus {
   grid-template-columns: minmax(0, 1fr) 68px;
   gap: 10px;
   align-items: center;
+}
+
+.position-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.text-align-segmented {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.text-align-segmented .segment {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
 }
 
 input[type="range"] {
@@ -1197,7 +1219,11 @@ input[type="color"] {
 }
 
 .preview-main {
-  align-self: center;
+  position: absolute;
+  top: 44.5%;
+  left: 50%;
+  width: min(80%, 576px);
+  padding: 0 2px;
   color: #f6f3eb;
   font-family: "Noto Serif SC", "Source Han Serif SC", "Songti SC", STSong, SimSun, serif;
   font-size: clamp(16px, var(--preview-main-size, 6.2cqw), 34px);
@@ -1206,6 +1232,14 @@ input[type="color"] {
   text-shadow: none;
   white-space: pre-line;
   overflow-wrap: anywhere;
+  transform: translate(-50%, -50%);
+  cursor: grab;
+  user-select: none;
+  touch-action: none;
+}
+
+.preview-main:active {
+  cursor: grabbing;
 }
 
 .preview-bottom {
@@ -1558,6 +1592,7 @@ input[type="color"] {
   .style-grid,
   .cover-grid,
   .custom-ratio-row,
+  .position-grid,
   .range-row,
   .run-actions,
   .preflight-item {
