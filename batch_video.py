@@ -381,7 +381,7 @@ def make_vignette(width: int, height: int, strength: int) -> Image.Image:
     return Image.fromarray(rgba, "RGBA")
 
 
-def draw_centered_text(
+def draw_aligned_text(
     draw: ImageDraw.ImageDraw,
     lines: list[str],
     font: ImageFont.ImageFont,
@@ -390,15 +390,22 @@ def draw_centered_text(
     shadow: tuple[int, int, int, int],
     spacing: int,
     alpha: float,
+    align: str = "center",
 ) -> None:
     line_heights = [text_bbox(draw, line, font)[3] for line in lines]
     total_h = sum(line_heights) + spacing * max(0, len(lines) - 1)
     y = int(box["y"] + (box["height"] - total_h) / 2)
     text_alpha = max(0, min(255, int(fill[3] * alpha)))
+    align = normalize_text_align(align)
     for i, line in enumerate(lines):
         bbox = text_bbox(draw, line, font)
         w = bbox[2] - bbox[0]
-        x = int(box["x"] + (box["width"] - w) / 2)
+        if align == "left":
+            x = int(box["x"])
+        elif align == "right":
+            x = int(box["x"] + box["width"] - w)
+        else:
+            x = int(box["x"] + (box["width"] - w) / 2)
         draw.text(
             (x, y),
             line,
@@ -481,6 +488,38 @@ def clamp_int(value: Any, default: int, minimum: int, maximum: int) -> int:
     return max(minimum, min(maximum, number))
 
 
+def clamp_float(value: Any, default: float, minimum: float, maximum: float) -> float:
+    try:
+        number = float(value)
+    except (TypeError, ValueError):
+        return default
+    if not math.isfinite(number):
+        return default
+    return max(minimum, min(maximum, number))
+
+
+def normalize_text_align(value: Any) -> str:
+    align = str(value or "center").strip().lower()
+    return align if align in {"left", "center", "right"} else "center"
+
+
+def positioned_main_box(
+    box: dict[str, int],
+    canvas: CanvasConfig,
+    x_percent: Any,
+    y_percent: Any,
+) -> dict[str, int]:
+    default_x = ((box["x"] + box["width"] / 2) / canvas.width) * 100
+    default_y = ((box["y"] + box["height"] / 2) / canvas.height) * 100
+    center_x = canvas.width * (clamp_float(x_percent, default_x, 0.0, 100.0) / 100)
+    center_y = canvas.height * (clamp_float(y_percent, default_y, 0.0, 100.0) / 100)
+    return {
+        **box,
+        "x": int(round(center_x - box["width"] / 2)),
+        "y": int(round(center_y - box["height"] / 2)),
+    }
+
+
 def build_text_layer(row: dict[str, str], config: dict[str, Any], canvas: CanvasConfig) -> Image.Image:
     template = config.get("template", {})
     layer = Image.new("RGBA", (canvas.width, canvas.height), (0, 0, 0, 0))
@@ -492,6 +531,12 @@ def build_text_layer(row: dict[str, str], config: dict[str, Any], canvas: Canvas
         "width": int(box_cfg.get("width", canvas.width * 0.8)),
         "height": int(box_cfg.get("height", canvas.height * 0.24)),
     }
+    box = positioned_main_box(
+        box,
+        canvas,
+        row.get("main_text_x") or template.get("main_text_x"),
+        row.get("main_text_y") or template.get("main_text_y"),
+    )
     text = normalize_text(row.get("center_text") or row.get("text") or "")
     if not text:
         raise ValueError(f"这一行缺少 center_text/text：{row}")
@@ -503,7 +548,8 @@ def build_text_layer(row: dict[str, str], config: dict[str, Any], canvas: Canvas
     min_size = min(min_size, max_size)
     font, lines, spacing = fit_text(draw, text, font_path, box["width"], box["height"], max_size, min_size, 0.38)
     main_text_color = row.get("main_text_color") or template.get("main_text_color", "#F5F4EF")
-    draw_centered_text(
+    main_text_align = normalize_text_align(row.get("main_text_align") or template.get("main_text_align"))
+    draw_aligned_text(
         draw,
         lines,
         font,
@@ -512,6 +558,7 @@ def build_text_layer(row: dict[str, str], config: dict[str, Any], canvas: Canvas
         color(template.get("shadow_color", "#101010"), 210),
         spacing,
         1.0,
+        main_text_align,
     )
     return layer
 
@@ -843,6 +890,12 @@ def rows_from_args(args: argparse.Namespace, canvas: CanvasConfig) -> list[dict[
         row["main_text_color"] = args.main_text_color
     if args.main_text_size is not None:
         row["main_text_size"] = str(args.main_text_size)
+    if args.main_text_align is not None:
+        row["main_text_align"] = args.main_text_align
+    if args.main_text_x is not None:
+        row["main_text_x"] = str(args.main_text_x)
+    if args.main_text_y is not None:
+        row["main_text_y"] = str(args.main_text_y)
     if args.text_transition is not None:
         row["text_transition"] = args.text_transition
     return [row]
@@ -872,6 +925,9 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--main-font", default=None, help="Main quote font path")
     parser.add_argument("--main-text-color", default=None, help="Main quote text color, e.g. #F5F4EF")
     parser.add_argument("--main-text-size", type=int, default=None, help="Main quote maximum font size on a 720px-wide canvas")
+    parser.add_argument("--main-text-align", choices=["left", "center", "right"], default=None, help="Main quote text alignment")
+    parser.add_argument("--main-text-x", type=float, default=None, help="Main quote box center X as canvas percent")
+    parser.add_argument("--main-text-y", type=float, default=None, help="Main quote box center Y as canvas percent")
     parser.add_argument("--text-transition", choices=["fade", "fade-out", "cut"], default=None, help="Timeline text transition")
     parser.add_argument("--background-effect", choices=["none", "zoom-in", "zoom-out", "pan-up", "pan-down", "drift-left", "drift-right"], default=None, help="Background motion effect")
     parser.add_argument("--particle-style", choices=["none", "ember", "dust", "snow", "firefly"], default=None, help="Particle effect style")

@@ -1052,6 +1052,9 @@ def build_args(payload: dict[str, Any], tag: str = "runtime") -> tuple[list[str]
     main_font = as_text(payload.get("mainFont")).strip()
     main_text_color = as_text(payload.get("mainTextColor")).strip()
     main_text_size = as_text(payload.get("mainTextSize")).strip()
+    main_text_align = as_text(payload.get("mainTextAlign")).strip()
+    main_text_x = as_text(payload.get("mainTextX")).strip()
+    main_text_y = as_text(payload.get("mainTextY")).strip()
     text_transition = as_text(payload.get("textTransition")).strip()
     if main_font:
         args.extend(["--main-font", main_font])
@@ -1059,6 +1062,12 @@ def build_args(payload: dict[str, Any], tag: str = "runtime") -> tuple[list[str]
         args.extend(["--main-text-color", main_text_color])
     if main_text_size:
         args.extend(["--main-text-size", main_text_size])
+    if main_text_align:
+        args.extend(["--main-text-align", main_text_align])
+    if main_text_x:
+        args.extend(["--main-text-x", main_text_x])
+    if main_text_y:
+        args.extend(["--main-text-y", main_text_y])
     if text_transition:
         args.extend(["--text-transition", text_transition])
 
